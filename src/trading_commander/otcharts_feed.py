@@ -66,7 +66,9 @@ def build_otcharts_snapshot(api_key: str, symbol: str, timeframe: int = 60):
         {"venue": POCKET_OPTION_VENUE, "symbol": symbol, "tf": timeframe, "limit": 100},
     )
     rows = payload.get("candles")
-    if not isinstance(rows, list) or len(rows) < 30:
+    if not isinstance(rows, list):
+        raise FreeFeedError("OTCharts returned an invalid candle list.")
+    if len(rows) < 30:
         raise FreeFeedError("OTCharts returned fewer than 30 candles; signal blocked.")
 
     gaps = payload.get("gaps") or {}
@@ -85,7 +87,11 @@ def build_otcharts_snapshot(api_key: str, symbol: str, timeframe: int = 60):
             # Pocket Option OTC candles use a UTC+2 venue clock; normalize it to UTC.
             if POCKET_OPTION_VENUE == "otc":
                 stamp -= 2 * 60 * 60
-            observed = datetime.fromtimestamp(stamp, timezone.utc)
+            candle_open = datetime.fromtimestamp(stamp, timezone.utc)
+            candle_close = candle_open.timestamp() + timeframe
+            if candle_close > now.timestamp():
+                continue  # Never calculate a signal from a still-forming candle.
+            observed = datetime.fromtimestamp(candle_close, timezone.utc)
             bar = {
                 "time": observed,
                 "open": float(row["open"]),
