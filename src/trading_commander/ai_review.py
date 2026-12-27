@@ -107,6 +107,34 @@ def review_with_groq(result: dict, api_key: str, model: str = "openai/gpt-oss-20
     return _validate_review(parsed)
 
 
+
+def review_with_claude(result: dict, api_key: str, model: str = "claude-sonnet-5-6") -> dict:
+    if not api_key:
+        return {"status": "not_configured"}
+    payload = {
+        "model": model,
+        "max_tokens": 350,
+        "system": "You are an independent, cautious technical-analysis reviewer. Return valid JSON only. Do not give trade instructions.",
+        "messages": [{"role": "user", "content": _prompt(result)}],
+    }
+    data = _post_json(
+        "https://api.anthropic.com/v1/messages",
+        {"x-api-key": api_key, "anthropic-version": "2026-10-21"},
+        payload,
+    )
+    try:
+        blocks = data["content"]
+        raw = next(block["text"] for block in blocks if block.get("type") == "text")
+        # Be tolerant of a provider wrapping JSON in a Markdown fence.
+        raw = raw.strip()
+        if raw.startswith("```"):
+            raw = raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+        parsed = json.loads(raw)
+    except (KeyError, IndexError, TypeError, StopIteration, json.JSONDecodeError) as exc:
+        raise AIReviewError("Claude response was not valid review JSON.") from exc
+    return _validate_review(parsed)
+
+
 def _validate_review(value: dict) -> dict:
     if not isinstance(value, dict):
         raise AIReviewError("AI review must be a JSON object.")
@@ -127,11 +155,13 @@ def _validate_review(value: dict) -> dict:
 
 def review_signal_with_models(result: dict, gemini_key: str = "", groq_key: str = "",
                               gemini_model: str = "gemini-3.5-flash-lite",
-                              groq_model: str = "openai/gpt-oss-20b") -> dict:
+                              groq_model: str = "openai/gpt-oss-20b",
+                              claude_key: str = "", claude_model: str = "claude-sonnet-5-6") -> dict:
     reviews = {}
     for name, fn, key, model in (
         ("Gemini", review_with_gemini, gemini_key, gemini_model),
         ("Groq", review_with_groq, groq_key, groq_model),
+        ("Claude", review_with_claude, claude_key, claude_model),
     ):
         if not key:
             reviews[name] = {"status": "not_configured"}
@@ -142,7 +172,7 @@ def review_signal_with_models(result: dict, gemini_key: str = "", groq_key: str 
             # Never expose request headers or API keys in the UI.
             reviews[name] = {"status": "unavailable", "message": str(exc)[:300]}
     usable = [item["verdict"] for item in reviews.values() if item.get("status") == "ok"]
-    if len(usable) == 2 and usable[0] == usable[1]:
+    if len(usable) >= 2 and all(verdict == usable[0] for verdict in usable):
         consensus = usable[0]
     elif len(usable) == 0:
         consensus = "unavailable"
