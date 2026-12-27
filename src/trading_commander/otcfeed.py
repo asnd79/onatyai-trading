@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from math import isfinite
+import json
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from trading_commander.free_market_data import FreeFeedError
+from trading_commander.schemas import MarketSnapshot
+
+BASE_URL = "https://otcfeed.com"
+
+
+def _get_json(path: str, api_key: str = "", params: dict | None = None) -> dict:
+    query = f"?{urlencode(params)}" if params else ""
+    headers = {"Accept": "application/json", "User-Agent": "AI-Trading-Commander/1.0"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key.strip()}"
+    request = Request(f"{BASE_URL}{path}{query}", headers=headers)
+    try:
+        with urlopen(request, timeout=12) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        try:
+            detail = json.loads(body).get("error", body)
+        except Exception:
+            detail = body
+        if exc.code == 401:
+            message = "OTCFeed rejected the API key (HTTP 401). Check OTCFEED_API_KEY."
+        elif exc.code == 403:
+            message = "OTCFeed denied this request (HTTP 403). The free plan does not include this endpoint or instrument."
+        elif exc.code == 429:
+            message = "OTCFeed daily request or instrument limit reached (HTTP 429). Wait for the UTC daily reset."
+        else:
+            message = f"OTCFeed request failed (HTTP {exc.code})."
+        raise FreeFeedError(f"{message} Provider detail: {detail}") from exc
+    except (URLError, TimeoutError, json.JSONDecodeError) as exc:
+        raise FreeFeedError(f"OTCFeed connection/response error: {exc}") from exc
+    if not isinstance(payload, dict) or payload.get("ok") is False:
+        detail = payload.get("error", "unexpected response") if isinstance(payload, dict) else "unexpected response"
+        raise FreeFeedError(f"OTCFeed returned an invalid response: {detail}")
+    return payload
+
+
+def get_pocket_option_catalogue() -> list[dict]:
+    """Public catalogue; does not consume the authenticated candle allowance."""
+    payload = _get_json("/v1/symbols")
+    rows = payload.get("symbols")
+    if not isinstance(rows, list):
+        raise FreeFeedError("OTCFeed did not return an instrument catalogue.")
+    catalogue = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        symbol = str(row.get("symbol") or "")
+        broker = str(row.get("broker") or "").lower()
+        status = str(row.get("status") or "").lower()
+        if broker not in {"pocketoption", "pocket_option", "pocket option"}:
+            continue
+        if not symbol.lower().endswith("_otc"):
+            continue
+        if status and status not in {"open", "active", "trading"}:
+            continue
+        catalogue.append({
+            "symbol": symbol,
+            "name": str(row.get("name") or symbol),
+            "payout": row.get("payout"),
+            "status": status or "unknown",
+        })
+    if not catalogue:
+        raise FreeFeedError("No open Pocket Option OTC instruments were returned by OTCFeed.")
+    return catalogue
+
+
+def build_otcfeed_snapshot(api_key: str, symbol: str, timeframe: str = "1m"):
+    if not api_key or not api_key.strip():
+        raise FreeFeedError("OTCFeed API key is missing. Add OTCFEED_API_KEY in Streamlit Secrets.")
+    if not symbol.startswith("po.") or not symbol.lower().endswith("_otc"):
+        raise FreeFeedError("Only Pocket Option OTC symbols are accepted.")
+    payload = _get_json(
+        "/v1/candles",
+        api_key,
+        {"symbol": symbol, "tf": timeframe, "limit": 100},
+    )
+    rows = payload.get("candles")
+    if not isinstance(rows, list):
+        raise FreeFeedError("OTCFeed returned an invalid candle list.")
+    complete_rows = [row for row in rows if isinstance(row, dict) and row.get("complete") is True]
+    if len(complete_rows) < 30:
+        raise FreeFeedError("OTCFeed returned fewer than 30 completed candles; signal blocked.")
+    bars = []
+    for row in complete_rows:
+        try:
+            stamp = int(row["time"])
+            bar = {
+                "time": datetime.fromtimestamp(stamp, timezone.utc),
+                "open": float(row["open"]),
+                "high": float(row["high"]),
+                "low": float(row["low"]),
+                "close": float(row["close"]),
+            }
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            raise FreeFeedError("OTCFeed returned a malformed candle.") from exc
+        values = [bar[k] for k in ("open", "high", "low", "close")]
+        if not all(isfinite(value) and value > 0 for value in values):
+            raise FreeFeedError("OTCFeed returned invalid candle prices.")
+        if bar["high"] < max(bar["open"], bar["close"], bar["low"]) or bar["low"] > min(bar["open"], bar["close"], bar["high"]):
+            raise FreeFeedError("OTCFeed returned inconsistent OHLC values.")
+        bars.append(bar)
+    bars.sort(key=lambda item: item["time"])
+    # Do not silently fill missing minutes; reject discontinuous completed history.
+    for previous, current in zip(bars, bars[1:]):
+        if (current["time"] - previous["time"]).total_seconds() != 60:
+            raise FreeFeedError("OTCFeed candle history contains missing minutes; signal blocked.")
+    now = datetime.now(timezone.utc)
+    last = bars[-1]
+    age = (now - last["time"]).total_seconds() - 60
+    if age < -5 or age > 180:
+        raise FreeFeedError(f"OTCFeed latest completed candle is stale ({age:.0f}s); signal blocked.")
+
+    closes = [bar["close"] for bar in bars]
+    highs = [bar["high"] for bar in bars]
+    lows = [bar["low"] for bar in bars]
+    diffs = [closes[i] - closes[i - 1] for i in range(1, len(closes))]
+    gains = [max(value, 0) for value in diffs[-14:]]
+    losses = [abs(min(value, 0)) for value in diffs[-14:]]
+    avg_gain = sum(gains) / 14
+    avg_loss = sum(losses) / 14
+    rsi = 100.0 if avg_loss == 0 and avg_gain > 0 else (50.0 if avg_loss == 0 else 100 - 100 / (1 + avg_gain / avg_loss))
+    features = {
+        "provider": "OTCFeed Pocket Option OTC",
+        "provider_symbol": symbol,
+        "venue": "pocketoption_otc",
+        "timeframe_seconds": 60,
+        "is_otc": True,
+        "observed_at_utc": last["time"].isoformat(),
+        "feed_age_seconds": age,
+        "completed_bars": len(bars),
+        "price": closes[-1],
+        "sma_5": sum(closes[-5:]) / 5,
+        "sma_20": sum(closes[-20:]) / 20,
+        "rsi_14": rsi,
+        "change_1m_pct": (closes[-1] / closes[-2] - 1) * 100,
+        "change_5m_pct": (closes[-1] / closes[-6] - 1) * 100,
+        "range_14_pct": (max(highs[-14:]) - min(lows[-14:])) / closes[-1] * 100,
+        "payout": (payload.get("payout") or {}).get("value") if isinstance(payload.get("payout"), dict) else None,
+    }
+    snapshot = MarketSnapshot(
+        snapshot_id=f"otcfeed-{symbol}-{int(last['time'].timestamp())}",
+        symbol=symbol,
+        asset_class="other",
+        price=closes[-1],
+        source="OTCFeed Pocket Option OTC (third-party read-only feed)",
+        observed_at=last["time"],
+        verified=True,
+        is_otc=True,
+    )
+    return snapshot, features
