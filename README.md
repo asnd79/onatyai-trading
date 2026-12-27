@@ -3,7 +3,7 @@
 A zero-API-key automatic technical scanner for research and Pocket Option Demo observation.
 
 ## Free operating mode
-- Fetches 1-minute candles through the `yfinance` package from Yahoo Finance.
+- Fetches BTC/USD and ETH/USD 1-minute candles from Binance's public Spot API (BTCUSDT/ETHUSDT, no key; USDT is a USD proxy).\n- Fetches forex pairs and gold through Yahoo Finance using the `yfinance` package.
 - No Twelve Data key, OpenAI API key, Anthropic API key, or paid AI API is required.
 - Calculates SMA 5, SMA 20, RSI 14, 1-minute/5-minute momentum, and a short-term range filter.
 - Emits CALL, PUT, or NO TRADE using deterministic, inspectable technical rules.
@@ -32,7 +32,7 @@ pytest -q
 GitHub Actions runs the automated test suite on pushes and pull requests.
 
 ## Important limitations
-- The free adapter uses Yahoo Finance through yfinance. This is an unofficial access method, not a guaranteed or broker-authorized real-time feed. Availability, latency, symbol coverage, and terms may change.
+- Crypto uses Binance's public Spot API with USDT-quoted pairs; this is not the same as a broker's USD or OTC quote and can be unavailable in some regions. Forex and gold use Yahoo Finance through yfinance, an unofficial access method with no real-time or uptime guarantee. Both feeds are blocked when the latest completed candle is older than 180 seconds.
 - Yahoo prices may differ from Pocket Option quotes; never use this feed for OTC.
 - This free mode is technical-rule automation, **not ChatGPT or Claude**. Automatic independent LLM consensus requires paid API access or a separately hosted local model.
 - The rules are an initial test baseline, not a proven strategy. No measured win rate, backtest, calibrated probability, or profitability claim is available.
