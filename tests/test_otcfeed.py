@@ -23,7 +23,7 @@ def _candles():
 
 def test_catalogue_filters_pocket_option_otc_only(monkeypatch):
     monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"symbols": [
-        {"symbol": "po.EURUSD_otc", "name": "EUR/USD OTC", "broker": "pocketoption", "status": "open"},
+        {"symbol": "po.EURUSD_otc", "name": "EUR/USD OTC", "broker": "pocketoption", "status": "LIVE"},
         {"symbol": "fx.EURUSD", "name": "EUR/USD", "broker": "pocketoption", "status": "open"},
         {"symbol": "EURUSD_otc", "name": "EUR/USD OTC", "broker": "quotex", "status": "open"},
         {"symbol": "po.GBPUSD_otc", "name": "GBP/USD OTC", "broker": "pocketoption", "status": "closed"},
