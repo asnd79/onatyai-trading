@@ -1,33 +1,50 @@
-# AI Trading Commander V1 — Free Mode
+# AI Trading Commander — Pocket Option Edition
 
-A free technical market scanner for research and Pocket Option Demo observation. Trade execution remains manual.
+A research-first analysis assistant for **Pocket Option OTC only**. It provides technical signals and optional Gemini/Groq reviews. Trade execution remains manual.
 
-## Market data sources
-- **Pocket Option OTC (OTCharts):** optional third-party, read-only data source. The app fetches the current OTC instrument catalogue and 1-minute candles from OTCharts. Set the Streamlit Secret `OTCHARTS_API_KEY` to enable it.
-- **Free public markets:** BTC/USD and ETH/USD from Binance public Spot API (BTCUSDT/ETHUSDT, USDT is a USD proxy) with Coinbase Exchange and Kraken fallback; forex and gold through Yahoo Finance using `yfinance`.
+## Data source
+
+- **OTCharts Pocket Option OTC:** third-party, read-only candles and instrument catalogue. Add the Streamlit Secret `OTCHARTS_API_KEY`.
+- The app uses the Pocket Option `otc` venue and exact symbol IDs returned by the provider.
+- Instruments explicitly marked closed by the provider are excluded.
+- The connector checks candle count, malformed prices, gaps, and freshness before calculating a signal.
+- Pocket Option candle timestamps use the venue's UTC+2 clock; the connector normalizes them to UTC.
 - OTCharts is not Pocket Option's official API and does not access a user's broker account or place trades.
-- The app does not use Pocket Option login credentials, browser automation, or order placement.
 
-## OTCharts setup
-In Streamlit Community Cloud, open the app's **Settings → Secrets** and add:
+## Optional AI reviewers
+
+Add these Streamlit Secrets to enable independent commentary after a valid technical analysis:
+
 ```toml
-OTCHARTS_API_KEY = "your_new_key_here"
+OTCHARTS_API_KEY = "your_otcharts_key"
+GEMINI_API_KEY = "your_gemini_key"
+GROQ_API_KEY = "your_groq_key"
+
+# Optional model overrides:
+# GEMINI_MODEL = "gemini-2.5-flash"
+# GROQ_MODEL = "openai/gpt-oss-20b"
 ```
-Never commit the key to GitHub or paste it into source code, screenshots, or chat. If a key has been exposed, revoke it in OTCharts and create a replacement.
 
-The free OTCharts API tier is described by the provider as one selected book, five instruments and 200 requests in the first month, with no live streaming. The app therefore loads the catalogue with a one-hour cache and fetches candles only when the user manually requests an analysis; it does not poll the OTC candle endpoint every minute. Check the provider's current [API reference](https://otcharts.com/api) and [pricing](https://otcharts.com/pricing), as plan limits can change.
+The app also accepts `GOOGLE_API_KEY` as an alternative name for `GEMINI_API_KEY`.
 
-The OTC connector:
-- Uses `Authorization: Bearer` authentication.
-- Requests Pocket Option's `otc` venue only and uses the exact symbol IDs returned by the live catalogue.
-- Marks the source and OTC status explicitly.
-- Excludes forming candles and blocks analysis if history is short, stale, malformed or contains gaps.
-- Normalizes the Pocket Option venue's UTC+2 candle clock to UTC for display and freshness checks.
+Gemini and Groq receive only the verified numerical snapshot and the deterministic signal. They return a constrained review (supports / uncertain / conflicts) plus risk flags. Their commentary **never changes** the technical engine's CALL, PUT, or NO TRADE decision. Missing keys simply disable that reviewer; provider errors do not suppress the underlying technical result.
+
+The integration uses Google's Gemini `generateContent` REST endpoint and Groq's OpenAI-compatible chat-completions endpoint. Model availability and free quotas depend on each provider's current account terms.
+
+## Key security
+
+Never commit API keys to GitHub or paste them into source code, screenshots, or chat. If a key has been exposed, revoke it and create a replacement. Do not send API keys to anyone.
+
+## OTCharts usage limits
+
+OTCharts plans and access can change. Check the provider's [API reference](https://otcharts.com/api) and [pricing](https://otcharts.com/pricing). The app loads the instrument catalogue with a 30-minute cache and fetches a candle window only when the user manually requests an analysis. It does not poll the candle endpoint on a timer, preserving the request allowance. If OTCharts returns HTTP 402, the provider is refusing the current API plan; changing Streamlit Secrets or repeatedly retrying will not resolve a plan restriction.
 
 ## Run on Streamlit Community Cloud
+
 Repository: `asnd79/onatyai-trading`; branch: `main`; main file: `app.py`.
 
 ## Run locally (Windows)
+
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -37,15 +54,18 @@ streamlit run app.py
 ```
 
 ## Tests
+
 ```powershell
 pytest -q
 ```
+
 GitHub Actions runs the automated test suite on pushes and pull requests.
 
 ## Signal logic and limitations
+
 - Calculates SMA 5, SMA 20, RSI 14, 1-minute/5-minute momentum, and a short-term range filter.
-- Emits CALL, PUT, or NO TRADE using deterministic, inspectable technical rules; it is not ChatGPT or Claude.
+- Emits CALL, PUT, or NO TRADE using deterministic, inspectable technical rules.
 - No measured win rate, calibrated probability, backtest result, or profitability claim is available.
-- OTCharts is a third-party data source. Its OTC quotes can differ from the broker's live screen or execution quote; compare timestamps and prices in Pocket Option Demo before interpreting signals.
-- Free Streamlit hosting may sleep. Automatic scanning is only available for public free feeds while the app session remains open and awake. OTCharts free-tier analysis is manual to protect the request allowance.
-- Use Demo only. Never enter Pocket Option credentials into this application.
+- OTCharts is a third-party source. Its OTC quotes may differ from the broker's screen or execution quote; compare timestamps and prices in Pocket Option Demo.
+- Free Streamlit hosting may sleep. Analysis runs only when the app is open and the user requests it.
+- No Pocket Option login credentials, browser automation, or order placement are used. Use Demo only.
