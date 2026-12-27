@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import csv
+import io
 import streamlit as st
 
 from trading_commander.ai_review import review_signal_with_models
 from trading_commander.free_engine import analyze_otcfeed_mode
 from trading_commander.otcfeed import get_pocket_option_catalogue
 from trading_commander.scanner import scan_otc_symbols
+from trading_commander.signal_journal import new_signal, set_outcome, summarize
 
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
 st.title("AI Trading Commander")
@@ -76,6 +79,8 @@ st.write(
 
 if "pocket_history" not in st.session_state:
     st.session_state.pocket_history = []
+if "signal_journal" not in st.session_state:
+    st.session_state.signal_journal = []
 
 
 # V2 scanner is deliberately user-triggered: the OTCFeed free plan has strict
@@ -103,6 +108,12 @@ if catalogue and otcfeed_key:
             with st.spinner("Scanning selected OTC pairs once..."):
                 scan_result = scan_otc_symbols(otcfeed_key, selected_symbols)
             st.session_state["v2_scan_result"] = scan_result
+            for row in scan_result["results"]:
+                if row["decision"] in {"CALL", "PUT"}:
+                    st.session_state.signal_journal.insert(0, new_signal(
+                        symbol=row["symbol"], decision=row["decision"], price=row.get("price"),
+                        reason=row["reason"], observed_at=row.get("observed_at"),
+                    ))
             st.session_state["v2_scan_time"] = datetime.now(timezone.utc).isoformat()
         except Exception as exc:
             st.error(f"Scanner stopped: {exc}")
@@ -143,10 +154,46 @@ if st.button("Analyze selected Pocket Option OTC asset", type="primary", disable
             "time": datetime.now(timezone.utc).isoformat(),
             "symbol": symbol,
             "result": result,
-        })
+        })        if result["decision"] in {"CALL", "PUT"}:
+            st.session_state.signal_journal.insert(0, new_signal(
+                symbol=symbol, decision=result["decision"], price=result["snapshot"]["price"],
+                reason=result["reason"], observed_at=result["snapshot"]["observed_at"],
+            ))
         st.session_state.pocket_history = st.session_state.pocket_history[:100]
     except Exception as exc:
         st.error(f"Analysis blocked: {exc}")
+
+# Outcomes are manually verified by the user against Pocket Option Demo.
+st.divider()
+st.subheader("Signal journal • manual outcome verification")
+journal = st.session_state.signal_journal
+metrics = summarize(journal)
+m1, m2, m3, m4 = st.columns(4)
+m1.metric("Recorded signals", metrics["total"])
+m2.metric("Wins / losses", str(metrics["wins"]) + " / " + str(metrics["losses"]))
+m3.metric("Pending", metrics["pending"])
+m4.metric("Verified win rate", "Not enough results" if metrics["win_rate"] is None else str(round(metrics["win_rate"], 1)) + "%")
+st.caption("Win rate uses only manually confirmed WIN/LOSS results; ties, pending and unverified results are excluded.")
+if journal:
+    journal_options = {item["symbol"] + " | " + item["decision"] + " | " + item["recorded_at"][:19] + " | " + item["id"][:8]: item["id"] for item in journal}
+    chosen_label = st.selectbox("Select a signal to record its Demo outcome", list(journal_options.keys()))
+    chosen_id = journal_options[chosen_label]
+    chosen = next(item for item in journal if item["id"] == chosen_id)
+    outcomes = ["PENDING", "WIN", "LOSS", "TIE", "UNVERIFIED"]
+    outcome = st.selectbox("Manually verified outcome", outcomes, index=outcomes.index(chosen["outcome"]), key="journal_outcome_choice")
+    if st.button("Save verified outcome"):
+        st.session_state.signal_journal = [set_outcome(item, outcome) if item["id"] == chosen_id else item for item in journal]
+        st.rerun()
+    st.dataframe([{key: item[key] for key in ("recorded_at", "symbol", "decision", "price", "outcome", "outcome_recorded_at")} for item in journal], use_container_width=True, hide_index=True)
+    output = io.StringIO()
+    fields = ["id", "recorded_at", "observed_at", "symbol", "decision", "price", "reason", "outcome", "outcome_recorded_at"]
+    writer = csv.DictWriter(output, fieldnames=fields)
+    writer.writeheader()
+    writer.writerows(journal)
+    st.download_button("Download signal journal (CSV)", data=output.getvalue().encode("utf-8-sig"), file_name="ai_trading_commander_signal_journal.csv", mime="text/csv")
+    st.caption("Journal is session-only at this stage. Download the CSV to preserve your records.")
+else:
+    st.info("No CALL/PUT signals recorded yet. NO TRADE decisions are not counted as signals.")
 
 if st.session_state.pocket_history:
     item = st.session_state.pocket_history[0]
