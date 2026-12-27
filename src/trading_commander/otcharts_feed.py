@@ -44,9 +44,8 @@ def _get_json(path: str, api_key: str, params: dict | None = None) -> dict:
             detail = body
         if status == 402:
             raise FreeFeedError(
-                "OTCharts returned HTTP 402: the API key is recognized, but the provider is not currently allowing this account's API plan. "
-                "OTCharts currently states that its free API tier is paused. This is a provider-side plan restriction, not a Streamlit Secrets problem. "
-                "Do not keep retrying; contact OTCharts support or use a paid API plan only if you choose. "
+                "OTCharts returned HTTP 402: the key is valid, but OTCharts says the account holds a plan this server does not currently sell. "
+                "This is not an authentication or Streamlit Secrets problem. Contact OTCharts support and ask them to check the account plan; do not keep retrying. "
                 f"Provider detail: {detail}"
             ) from exc
         if status == 403:
