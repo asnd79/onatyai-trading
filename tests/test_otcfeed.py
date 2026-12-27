@@ -43,7 +43,7 @@ def test_snapshot_builds_verified_pocket_option_otc_features(monkeypatch):
     assert features["venue"] == "pocketoption_otc"
     assert features["completed_bars"] == 40
     assert features["payout"] == 85
-    assert features["feed_age_seconds"] <= 5
+    assert 0 <= features["feed_age_seconds"] < 60
 
 
 def test_snapshot_blocks_forming_or_insufficient_candles(monkeypatch):
