@@ -14,3 +14,15 @@ The current OTCFeed free-tier limits documented in this repository are five dist
 - No background polling, retry loop, or automatic trade placement.
 - Third-party prices can differ from Pocket Option's displayed OTC quotes.
 - Validate every observation on Pocket Option Demo. Experimental signals have no established predictive performance.
+
+## Signal journal and measurement
+- CALL/PUT signals are recorded in the active Streamlit session; NO TRADE decisions are not counted as trade signals.
+- The user manually records WIN, LOSS, TIE, or UNVERIFIED after checking the corresponding Pocket Option Demo outcome.
+- The displayed win rate is calculated only from manually confirmed WIN and LOSS outcomes. Ties, pending and unverified entries are excluded.
+- The journal is session-only in this version. Export the CSV regularly; no permanent database or cross-session persistence is claimed.
+- A win rate is not displayed as meaningful until there are decided outcomes, and even then it is a historical sample, not a forecast.
+
+## Data freshness
+- The current feed adapter rejects candles older than 180 seconds. This is intentionally conservative: if the provider returns delayed free-tier data, the engine must block the signal rather than silently relax the freshness threshold.
+- OTCFeed public plan pages and API documentation currently describe free-tier delivery differently in places. Verify actual timestamps and the account plan before treating any feed as live.
+- OTCFeed lists Starter at $19/month with a live stream and all symbols; no paid plan is assumed or purchased by this project.
