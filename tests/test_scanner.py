@@ -49,3 +49,13 @@ def test_scanner_ranks_fresher_valid_signals_first(monkeypatch):
     monkeypatch.setattr(scanner, "analyze_otcfeed_mode", fake_analyze)
     result = scanner.scan_otc_symbols("secret", ["po.GBPUSD_otc", "po.EURUSD_otc"])
     assert result["results"][0]["symbol"] == "po.EURUSD_otc"
+
+def test_scanner_counts_no_trade_reasons_and_missing_data(monkeypatch):
+    def fake_analyze(key, symbol):
+        if symbol.endswith("EURUSD_otc"):
+            return {"decision": "NO TRADE", "reason": "Volatility filter blocked", "snapshot": {"price": 1.0, "observed_at": "2026-12-27T00:00:00+00:00"}, "features": {"feed_age_seconds": 5}}
+        raise RuntimeError("provider timeout")
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", fake_analyze)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc", "po.GBPUSD_otc"])
+    assert result["no_trade_reasons"] == [{"reason": "Volatility filter blocked", "count": 1}]
+    assert result["blocked_or_missing"] == 1
