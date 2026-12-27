@@ -59,3 +59,23 @@ def test_scanner_counts_no_trade_reasons_and_missing_data(monkeypatch):
     result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc", "po.GBPUSD_otc"])
     assert result["no_trade_reasons"] == [{"reason": "Volatility filter blocked", "count": 1}]
     assert result["blocked_or_missing"] == 1
+
+
+def test_scanner_classifies_otcfeed_daily_chart_limit_separately(monkeypatch):
+    def denied(*args):
+        raise RuntimeError("OTCFeed denied request (HTTP 403). Free plan: 5 charts a day. Today you opened 5.")
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", denied)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"])
+    assert result["results"][0]["decision"] == "QUOTA EXCEEDED"
+    assert result["quota_blocked"] is True
+    assert result["issue_counts"] == {"QUOTA EXCEEDED": 1}
+    assert result["no_trade_reasons"] == []
+
+
+def test_scanner_classifies_non_quota_403_as_plan_restriction(monkeypatch):
+    def denied(*args):
+        raise RuntimeError("OTCFeed denied request (HTTP 403). This endpoint is not included in your plan.")
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", denied)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"])
+    assert result["results"][0]["decision"] == "PLAN RESTRICTION"
+    assert result["quota_blocked"] is False
