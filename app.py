@@ -6,6 +6,7 @@ import streamlit as st
 from trading_commander.ai_review import review_signal_with_models
 from trading_commander.free_engine import analyze_otcfeed_mode
 from trading_commander.otcfeed import get_pocket_option_catalogue
+from trading_commander.scanner import scan_otc_symbols
 
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
 st.title("AI Trading Commander")
@@ -75,6 +76,56 @@ st.write(
 
 if "pocket_history" not in st.session_state:
     st.session_state.pocket_history = []
+
+
+# V2 scanner is deliberately user-triggered: the OTCFeed free plan has strict
+# daily pair/request limits and does not provide a continuous live stream.
+st.divider()
+st.subheader("V2 • OTC market scanner")
+st.caption(
+    "Scan up to 5 selected Pocket Option OTC pairs in one manual run. "
+    "Each pair uses one candle request. No background polling or auto-trading."
+)
+if catalogue and otcfeed_key:
+    scan_labels = {
+        f'{item["name"]} — {item["symbol"]}': item["symbol"]
+        for item in catalogue
+    }
+    scan_selection = st.multiselect(
+        "Choose OTC instruments to scan (maximum 5)",
+        options=list(scan_labels.keys()),
+        max_selections=5,
+        key="v2_scan_selection",
+    )
+    if st.button("Run one-time OTC scan", disabled=not bool(scan_selection)):
+        try:
+            selected_symbols = [scan_labels[label] for label in scan_selection]
+            with st.spinner("Scanning selected OTC pairs once..."):
+                scan_result = scan_otc_symbols(otcfeed_key, selected_symbols)
+            st.session_state["v2_scan_result"] = scan_result
+            st.session_state["v2_scan_time"] = datetime.now(timezone.utc).isoformat()
+        except Exception as exc:
+            st.error(f"Scanner stopped: {exc}")
+    if st.session_state.get("v2_scan_result"):
+        scan_result = st.session_state["v2_scan_result"]
+        st.caption(
+            f'Last scan: {st.session_state.get("v2_scan_time", "unknown")} UTC • '
+            f'{scan_result["requested"]} pair(s) checked • '
+            f'{scan_result["signals"]} experimental signal(s)'
+        )
+        st.dataframe([
+            {
+                "Instrument": row["symbol"],
+                "Decision": row["decision"],
+                "Price": row.get("price"),
+                "Feed age (s)": row.get("feed_age_seconds"),
+                "Reason": row["reason"],
+            }
+            for row in scan_result["results"]
+        ], use_container_width=True, hide_index=True)
+        st.caption(scan_result["note"])
+else:
+    st.info("The scanner becomes available when the OTCFeed key and instrument catalogue are available.")
 
 if st.button("Analyze selected Pocket Option OTC asset", type="primary", disabled=not bool(symbol)):
     try:
