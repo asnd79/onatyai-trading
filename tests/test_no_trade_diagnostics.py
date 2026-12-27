@@ -35,9 +35,9 @@ def test_no_trade_diagnostics_explain_misaligned_conditions():
         change_1m_pct=0,
     ))
     assert result["decision"] == "NO TRADE"
-    assert "SMA5 is not above SMA20" in result["diagnostics"]["failed_conditions"]
-    assert "RSI is outside the CALL band (52–68)" in result["diagnostics"]["failed_conditions"]
-    assert "RSI is outside the PUT band (32–48)" in result["diagnostics"]["failed_conditions"]
+    assert "CALL: SMA5 is not above SMA20" in result["diagnostics"]["failed_conditions"]
+    assert "CALL: RSI is outside the CALL band (52–68)" in result["diagnostics"]["failed_conditions"]
+    assert "PUT: RSI is outside the PUT band (32–48)" in result["diagnostics"]["failed_conditions"]
     assert result["diagnostics"]["volatility_blocked"] is False
 
 
