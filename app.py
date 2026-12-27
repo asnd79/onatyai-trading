@@ -22,7 +22,12 @@ st.warning(
 
 def secret(*names: str) -> str:
     for name in names:
-        value = st.secrets.get(name, "")
+        try:
+            value = st.secrets.get(name, "")
+        except Exception:
+            # Streamlit raises when no secrets.toml exists (for example in CI).
+            # Missing credentials should disable provider calls, not crash the UI.
+            value = ""
         if value:
             return str(value).strip()
     return ""
@@ -137,8 +142,14 @@ if catalogue and otcfeed_key:
         if scan_result.get("no_trade_reasons"):
             st.markdown("**Why the scanner returned NO TRADE**")
             st.dataframe(scan_result["no_trade_reasons"], use_container_width=True, hide_index=True)
-        if scan_result.get("blocked_or_missing"):
-            st.caption(str(scan_result["blocked_or_missing"]) + " pair(s) had blocked or unavailable data.")
+        if scan_result.get("issue_counts"):
+            st.markdown("**Data/provider diagnostics**")
+            st.dataframe([
+                {"Status": status, "Count": count}
+                for status, count in scan_result["issue_counts"].items()
+            ], use_container_width=True, hide_index=True)
+        if scan_result.get("quota_blocked"):
+            st.error("OTCFeed quota/plan restriction detected. Stop further scans today to avoid wasting requests.")
         st.caption(scan_result["note"])
 else:
     st.info("The scanner becomes available when the OTCFeed key and instrument catalogue are available.")
