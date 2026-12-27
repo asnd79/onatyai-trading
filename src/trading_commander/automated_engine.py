@@ -12,7 +12,6 @@ def run_automated_analysis(
     openai_key: str, openai_model: str, anthropic_key: str, anthropic_model: str,
 ):
     snapshot, bars, features = latest_completed_snapshot(symbol, asset_class, twelve_data_key)
-    now = datetime.now(timezone.utc)
     if features["feed_age_seconds"] > 180:
         raise ValueError(
             f"Latest completed candle is {features['feed_age_seconds']:.0f}s old; "
@@ -23,7 +22,7 @@ def run_automated_analysis(
     chatgpt = assess_with_openai(payload, features, openai_key, openai_model)
     claude = assess_with_claude(payload, features, anthropic_key, anthropic_model)
     result = evaluate_consensus(
-        snapshot, chatgpt, claude, now=now, max_age_seconds=180
+        snapshot, chatgpt, claude, now=datetime.now(timezone.utc), max_age_seconds=180
     )
     return {
         "snapshot": payload,
