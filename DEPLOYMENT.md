@@ -1,51 +1,28 @@
-# Deploy and configure AI Trading Commander V1
+# Free deployment and operation
 
-## 1. Deploy to Streamlit Community Cloud
-1. Sign in at https://share.streamlit.io/ with the GitHub account that owns this repository.
-2. Choose **Create app**.
-3. Select repository `asnd79/onatyai-trading`, branch `main`, main file `app.py`.
-4. Deploy and wait for the app to finish installing.
+## Deploy
+1. Open https://share.streamlit.io/ and sign in with GitHub.
+2. Choose Create app.
+3. Repository: `asnd79/onatyai-trading`
+4. Branch: `main`
+5. Main file: `app.py`
+6. Deploy. No API Secrets are required for the free technical mode.
 
-## 2. Configure API credentials
-In the deployed app, open **App settings → Secrets** and add:
+## Use
+1. Open the deployed app.
+2. Select a supported instrument (EUR/USD, GBP/USD, USD/JPY, AUD/USD, BTC/USD, ETH/USD, XAU/USD).
+3. Click **Analyze now** for a one-off scan, or enable **Automatic scan**.
+4. Keep the app page open and awake for one scan per minute.
+5. Compare displayed timestamps and prices with Pocket Option Demo manually. Do not use OTC.
 
-```toml
-TWELVE_DATA_API_KEY = "your_twelve_data_key"
-OPENAI_API_KEY = "your_openai_api_key"
-ANTHROPIC_API_KEY = "your_anthropic_api_key"
-OPENAI_MODEL = "gpt-6.3-astra"
-ANTHROPIC_MODEL = "claude-opus-5-6"
-```
+## What is free
+- Streamlit Community Cloud hosting within its free-tier limits.
+- Yahoo Finance data access through yfinance without an API key.
+- Local deterministic technical calculations.
+- No ChatGPT or Claude API calls and no API credentials.
 
-Use API keys created in the providers' developer platforms. ChatGPT Plus/Free and Claude Free/Pro web subscriptions do not automatically include API credits. API calls may incur separate charges. Never commit secrets to GitHub or share them in chat. Model names are configurable and must be enabled for the corresponding API account.
+## Limitations and safety
+Yahoo Finance through yfinance is an unofficial data-access method, not a guaranteed real-time trading feed. Prices may differ from Pocket Option, and service availability or terms can change. The automatic scanner stops if the provider returns empty, malformed, or stale candles. Free hosting can sleep. No broker account connection or order execution exists. The fixed technical rules have not been shown to be profitable. Use Demo only.
 
-Twelve Data documents its REST time-series endpoint and requires an API key. Review current symbol coverage, delay, rate limits, quotas, and licensing before relying on it:
-https://twelvedata.com/docs
-
-## 3. Automatic operation
-1. Open the app and confirm all three connections show **Key configured**.
-2. Select a supported instrument. Do not select OTC instruments.
-3. Press **Run analysis now** for a single test.
-4. Review the timestamp, feed age, both model assessments, and consensus.
-5. Enable **Automatic scanning** only after checking API costs. The app requests a new scan once per minute while the app remains active.
-6. Compare signals with Pocket Option Demo manually. This app does not read the broker chart or place trades.
-
-## Local Windows run
-Install Python 3.11 or 3.12, then in PowerShell:
-
-```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-streamlit run app.py
-```
-
-For local secrets, create `.streamlit/secrets.toml` using the same TOML keys above. Keep that file out of Git.
-
-## Known limitations
-- External market-data prices may not match Pocket Option quotes. The app excludes the forming candle and rejects data older than 180 seconds.
-- Streamlit free hosting may sleep; one-minute scans are not a guaranteed always-on service.
-- A CALL/PUT consensus is not a calibrated probability or proof of a profitable strategy.
-- No broker integration, account login, browser scraping, or automatic order execution is implemented.
-- Test only on a Demo account. Never enter broker passwords, cookies, or account credentials in this app.
+## Optional future AI mode
+Independent ChatGPT and Claude analysis requires their respective API credentials and may incur usage charges. This is intentionally not part of the no-cost mode.
