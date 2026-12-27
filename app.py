@@ -10,7 +10,7 @@ st.warning("Demo and research only. No Pocket Option connection or order executi
 with st.sidebar:
     st.header("Free mode")
     symbol=st.selectbox("Instrument",["EUR/USD","GBP/USD","USD/JPY","AUD/USD","BTC/USD","ETH/USD","XAU/USD"],index=4)
-    st.caption("BTC/ETH: Binance public 1-minute Spot candles (USDT quote). Forex/gold: Yahoo Finance 1-minute candles. OTC is disabled.")
+    st.caption("BTC/ETH: free 1-minute feeds with Binance → Coinbase → Kraken fallback. Forex/gold: Yahoo Finance 1-minute candles. OTC is disabled.")
     st.info("No paid AI or market-data keys are required. BTC/USD is the default because crypto trades through weekends.")
 st.metric("Mode","FREE AUTO")
 st.metric("Analysis","Technical rules • 1-minute candles")
@@ -61,4 +61,4 @@ if st.session_state.free_history:
     st.dataframe([{"UTC":x["time"],"Symbol":x["symbol"],"Decision":x["result"]["decision"],"Price":x["result"]["snapshot"]["price"]} for x in st.session_state.free_history],use_container_width=True,hide_index=True)
 st.divider()
 st.markdown("**Important limitations**")
-st.write("This free build uses Yahoo Finance data through yfinance, an unofficial access method with no uptime, latency, or data-license guarantee. Its prices can differ from Pocket Option, especially OTC. The engine uses fixed technical rules, not ChatGPT or Claude. No win rate or profitability has been established. Free hosting may sleep; automatic scanning only runs while the app is awake and open. Use Demo only.")
+st.write("Crypto market data uses public exchange endpoints (Binance, Coinbase Exchange, then Kraken fallback); access, availability, rate limits and data terms may vary. Binance may be region-restricted. Forex/gold use Yahoo Finance through yfinance, an unofficial method with no uptime, latency or data-license guarantee. Prices can differ from Pocket Option; OTC is unsupported. The engine uses fixed technical rules, not ChatGPT or Claude. No win rate or profitability has been established. Free hosting may sleep; automatic scanning only runs while the app is awake and open. Use Demo only.")
