@@ -253,7 +253,7 @@ if st.session_state.pocket_history:
 
     review = result.get("ai_review", {})
     st.subheader("AI review")
-    st.metric("Gemini + Groq review", review.get("consensus", "not run").replace("_", " ").title())
+    st.metric("AI reviewers consensus", review.get("consensus", "not run").replace("_", " ").title())
     for provider, outcome in review.get("reviews", {}).items():
         with st.expander(f"{provider} — {outcome.get('status', 'unknown').replace('_', ' ').title()}"):
             if outcome.get("status") == "ok":
