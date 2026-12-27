@@ -1,6 +1,8 @@
 """Bounded, manual OTC market scanner for the V2 research workflow."""
 from __future__ import annotations
 
+from collections import Counter
+
 from trading_commander.free_engine import analyze_otcfeed_mode
 
 MAX_SCAN_SYMBOLS = 5
@@ -42,9 +44,12 @@ def scan_otc_symbols(api_key: str, symbols: list[str]) -> dict:
         key=lambda row: (row["decision"] in {"CALL", "PUT"}, -row.get("feed_age_seconds", float("inf"))),
         reverse=True,
     )
+    no_trade_reasons = Counter(row["reason"] for row in results if row["decision"] == "NO TRADE")
     return {
         "results": ranked,
         "requested": len(unique_symbols),
         "signals": sum(row["decision"] in {"CALL", "PUT"} for row in results),
+        "no_trade_reasons": [{"reason": reason, "count": count} for reason, count in no_trade_reasons.most_common()],
+        "blocked_or_missing": sum(row["decision"] in {"BLOCKED", "NO DATA"} for row in results),
         "note": "Research only. No win rate is implied; validate every signal on Pocket Option Demo.",
     }
