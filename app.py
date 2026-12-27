@@ -159,7 +159,8 @@ if st.button("Analyze selected Pocket Option OTC asset", type="primary", disable
             "time": datetime.now(timezone.utc).isoformat(),
             "symbol": symbol,
             "result": result,
-        })        if result["decision"] in {"CALL", "PUT"}:
+        })
+        if result["decision"] in {"CALL", "PUT"}:
             st.session_state.signal_journal.insert(0, new_signal(
                 symbol=symbol, decision=result["decision"], price=result["snapshot"]["price"],
                 reason=result["reason"], observed_at=result["snapshot"]["observed_at"],
