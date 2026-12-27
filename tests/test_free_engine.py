@@ -151,3 +151,44 @@ def test_standard_mode_remains_strict_and_unchanged(monkeypatch):
     result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc")
     assert result["decision"] == "NO TRADE"
     assert result["entry_mode"] == "standard"
+
+
+def test_relaxed_test_mode_never_returns_no_trade_for_valid_snapshot(monkeypatch):
+    from trading_commander.free_engine import analyze_otcfeed_mode
+
+    class Snapshot:
+        def model_dump(self, mode=None):
+            return {"snapshot_id": "test"}
+
+    # Flat indicators and volatility above the Standard/Relaxed filter:
+    # experimental mode must still return a directional CALL or PUT label.
+    features = {
+        "sma_5": 1.100, "sma_20": 1.100, "change_5m_pct": 0.0,
+        "rsi_14": 50, "change_1m_pct": 0.0, "range_14_pct": 2.0,
+    }
+    monkeypatch.setattr(
+        "trading_commander.free_engine.build_otcfeed_snapshot",
+        lambda key, symbol, timeframe: (Snapshot(), features),
+    )
+    result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc", entry_mode="relaxed_test")
+    assert result["decision"] in {"CALL", "PUT"}
+    assert "CALL/PUT-only" in result["reason"]
+
+
+def test_relaxed_test_mode_selects_put_on_bearish_majority(monkeypatch):
+    from trading_commander.free_engine import analyze_otcfeed_mode
+
+    class Snapshot:
+        def model_dump(self, mode=None):
+            return {"snapshot_id": "test"}
+
+    features = {
+        "sma_5": 1.099, "sma_20": 1.100, "change_5m_pct": -0.03,
+        "rsi_14": 45, "change_1m_pct": -0.01, "range_14_pct": 0.4,
+    }
+    monkeypatch.setattr(
+        "trading_commander.free_engine.build_otcfeed_snapshot",
+        lambda key, symbol, timeframe: (Snapshot(), features),
+    )
+    result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc", entry_mode="relaxed_test")
+    assert result["decision"] == "PUT"
