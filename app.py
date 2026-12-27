@@ -158,12 +158,15 @@ entry_mode = st.radio(
     "Entry conditions",
     options=["Standard (original)", "Relaxed Entry – TEST"],
     horizontal=True,
-    help="Relaxed TEST is CALL/PUT-only for valid market data. It always chooses a direction, even when indicators conflict or volatility is high; this does not mean the setup is safe or profitable.",
+    help="Both profiles return CALL or PUT for valid market data. Standard prefers original indicator alignment; Relaxed TEST uses looser rules. Neither is a verified profitable entry.",
     key="entry_mode_choice",
 )
 selected_entry_mode = "relaxed_test" if entry_mode.startswith("Relaxed") else "standard"
-if selected_entry_mode == "relaxed_test":
-    st.warning("RELAXED TEST • CALL/PUT ONLY: NO TRADE is disabled for valid market data. A direction is forced even when conditions are weak or conflicting. This is an experimental directional label, not a confirmed entry. Demo only.")
+st.warning(
+    "CALL/PUT ONLY is active in both profiles: valid market data always produces a directional label. "
+    "Standard prefers its original alignment rules and uses a directional vote when they do not align. "
+    "Relaxed TEST uses looser conditions. Neither profile confirms a profitable entry. Demo only."
+)
 
 if st.button("Analyze selected Pocket Option OTC asset", type="primary", disabled=not bool(symbol)):
     try:
