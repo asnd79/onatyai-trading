@@ -58,16 +58,21 @@ def get_pocket_option_catalogue() -> list[dict]:
         symbol = str(row.get("symbol") or "")
         broker = str(row.get("broker") or "").lower()
         status = str(row.get("status") or "").lower()
+        # OTCFeed's documented catalogue uses the canonical status "LIVE"
+        # (uppercase). Normalize it and accept only current/open market states.
         if broker not in {"pocketoption", "pocket_option", "pocket option"}:
             continue
-        if not symbol.lower().endswith("_otc"):
+        if not symbol.startswith("po.") or not symbol.lower().endswith("_otc"):
             continue
-        if status and status not in {"open", "active", "trading"}:
+        if status and status not in {"live", "open", "active", "trading"}:
+            continue
+        payout = row.get("payout")
+        if isinstance(payout, dict) and payout.get("active") is False:
             continue
         catalogue.append({
             "symbol": symbol,
             "name": str(row.get("name") or symbol),
-            "payout": row.get("payout"),
+            "payout": payout,
             "status": status or "unknown",
         })
     if not catalogue:
