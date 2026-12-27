@@ -117,14 +117,18 @@ if st.session_state.pocket_history:
     if diagnostics:
         with st.expander("Why this decision? — signal diagnostics", expanded=result["decision"] == "NO TRADE"):
             st.write("**CALL setup:** " + ("All technical conditions passed." if diagnostics["call_conditions_met"] else "Not all conditions passed."))
+            if diagnostics["call_failed_conditions"]:
+                for condition in diagnostics["call_failed_conditions"]:
+                    st.write(f"- CALL: {condition}")
             st.write("**PUT setup:** " + ("All technical conditions passed." if diagnostics["put_conditions_met"] else "Not all conditions passed."))
+            if diagnostics["put_failed_conditions"]:
+                for condition in diagnostics["put_failed_conditions"]:
+                    st.write(f"- PUT: {condition}")
             st.write("**Volatility filter:** " + ("Blocked the signal." if diagnostics["volatility_blocked"] else "Passed."))
-            if diagnostics["failed_conditions"]:
-                st.write("Conditions not met:")
-                for condition in diagnostics["failed_conditions"]:
-                    st.write(f"- {condition}")
-            else:
-                st.success("All entry conditions passed.")
+            if diagnostics["volatility_blocked"]:
+                st.warning("14-candle range exceeded the 0.8% limit.")
+            if result["decision"] != "NO TRADE":
+                st.success("The selected direction passed all entry conditions.")
 
     review = result.get("ai_review", {})
     st.subheader("AI review")
