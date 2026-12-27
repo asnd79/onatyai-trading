@@ -1,5 +1,6 @@
 from trading_commander.free_market_data import build_free_snapshot
 from trading_commander.otcharts_feed import build_otcharts_snapshot
+from trading_commander.otcfeed import build_otcfeed_snapshot
 
 
 def _evaluate(snapshot, features: dict) -> dict:
@@ -29,4 +30,9 @@ def analyze_free_mode(symbol: str) -> dict:
 
 def analyze_otcharts_mode(api_key: str, symbol: str, timeframe: int = 60) -> dict:
     snapshot, features = build_otcharts_snapshot(api_key, symbol, timeframe)
+    return _evaluate(snapshot, features)
+
+
+def analyze_otcfeed_mode(api_key: str, symbol: str) -> dict:
+    snapshot, features = build_otcfeed_snapshot(api_key, symbol, "1m")
     return _evaluate(snapshot, features)
