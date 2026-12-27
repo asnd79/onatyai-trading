@@ -1,32 +1,22 @@
-# AI Trading Commander V1
+# AI Trading Commander V1 — Free Mode
 
-Automated research-only market analysis and signal consensus dashboard.
+A zero-API-key automatic technical scanner for research and Pocket Option Demo observation.
 
-## Current V1 design
-- 1-minute completed-candle analysis for supported forex, crypto, and commodity symbols.
-- Twelve Data REST API provides OHLC candles; timestamps are requested in UTC.
-- OpenAI API and Anthropic API independently assess the exact same immutable market snapshot.
-- CALL or PUT is shown only when both models agree and deterministic data-quality checks pass; otherwise NO TRADE.
-- Automatic scan can run once per minute while the Streamlit app remains open.
-- OTC is disabled. No Pocket Option login, browser scraping, broker connection, or order placement.
-- The user reviews the signal and executes any Demo experiment manually.
+## Free operating mode
+- Fetches 1-minute candles through the `yfinance` package from Yahoo Finance.
+- No Twelve Data key, OpenAI API key, Anthropic API key, or paid AI API is required.
+- Calculates SMA 5, SMA 20, RSI 14, 1-minute/5-minute momentum, and a short-term range filter.
+- Emits CALL, PUT, or NO TRADE using deterministic, inspectable technical rules.
+- Can scan once per minute while the Streamlit app is open and awake.
+- Stores the latest 100 signals in the active browser session.
+- No Pocket Option login, broker integration, browser automation, or order placement.
+- OTC is disabled. The user executes any experiment manually on Demo.
 
-## Required API credentials
-Configure these in Streamlit Community Cloud → App settings → Secrets, or as environment variables for local use:
-
-```toml
-TWELVE_DATA_API_KEY = "your_market_data_key"
-OPENAI_API_KEY = "your_openai_api_key"
-ANTHROPIC_API_KEY = "your_anthropic_api_key"
-OPENAI_MODEL = "gpt-6.3-astra"
-ANTHROPIC_MODEL = "claude-opus-5-6"
-```
-
-The model IDs can be overridden to match models enabled for the user's API accounts. API usage is billed separately from ChatGPT and Claude web subscriptions. Never commit real keys to GitHub or paste them into chat.
+## Run on Streamlit Community Cloud
+Repository: `asnd79/onatyai-trading`; branch: `main`; main file: `app.py`.
+No Secrets configuration is required for the free mode.
 
 ## Run locally (Windows)
-Use Python 3.11 or 3.12:
-
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -35,13 +25,16 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-## Validation
-Run `pytest -q`. GitHub Actions runs tests on pushes and pull requests. A green software test run does not validate predictive performance.
+## Tests
+```powershell
+pytest -q
+```
+GitHub Actions runs the automated test suite on pushes and pull requests.
 
 ## Important limitations
-- Twelve Data feed timestamps/prices may differ from Pocket Option, especially OTC or broker-specific quotes. OTC is not supported.
-- Free market-data plans have quotas, rate limits, symbol entitlements, and possible delays; verify current plan access with the provider.
-- Continuous scanning occurs only while the app is awake/open and configured; free hosting may sleep.
-- One scan may call both paid model APIs. Keep the auto-scan toggle off until you understand usage and costs.
-- No backtest, measured win rate, calibrated confidence, or profitability claim is included in this prototype.
-- Do not use real funds based on unvalidated outputs. Start with Pocket Option Demo only.
+- The free adapter uses Yahoo Finance through yfinance. This is an unofficial access method, not a guaranteed or broker-authorized real-time feed. Availability, latency, symbol coverage, and terms may change.
+- Yahoo prices may differ from Pocket Option quotes; never use this feed for OTC.
+- This free mode is technical-rule automation, **not ChatGPT or Claude**. Automatic independent LLM consensus requires paid API access or a separately hosted local model.
+- The rules are an initial test baseline, not a proven strategy. No measured win rate, backtest, calibrated probability, or profitability claim is available.
+- Free Streamlit hosting may sleep. Scanning runs only while the app session remains open and awake; it is not a 24/7 background service.
+- Use Demo only. Never enter Pocket Option credentials into this application.
