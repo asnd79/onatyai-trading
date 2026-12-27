@@ -38,7 +38,7 @@ with st.sidebar:
     otcfeed_key = secret("OTCFEED_API_KEY")
     gemini_key = secret("GEMINI_API_KEY", "GOOGLE_API_KEY")
     groq_key = secret("GROQ_API_KEY")
-    gemini_model = secret("GEMINI_MODEL") or "gemini-2.5-flash"
+    gemini_model = secret("GEMINI_MODEL") or "gemini-3.5-flash-lite"
     groq_model = secret("GROQ_MODEL") or "openai/gpt-oss-20b"
 
     st.caption("Data source: OTCFeed Pocket Option OTC")
