@@ -134,6 +134,11 @@ if catalogue and otcfeed_key:
             }
             for row in scan_result["results"]
         ], use_container_width=True, hide_index=True)
+        if scan_result.get("no_trade_reasons"):
+            st.markdown("**Why the scanner returned NO TRADE**")
+            st.dataframe(scan_result["no_trade_reasons"], use_container_width=True, hide_index=True)
+        if scan_result.get("blocked_or_missing"):
+            st.caption(str(scan_result["blocked_or_missing"]) + " pair(s) had blocked or unavailable data.")
         st.caption(scan_result["note"])
 else:
     st.info("The scanner becomes available when the OTCFeed key and instrument catalogue are available.")
