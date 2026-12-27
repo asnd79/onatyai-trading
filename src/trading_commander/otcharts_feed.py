@@ -83,9 +83,13 @@ def get_pocket_option_catalogue(api_key: str) -> list[dict]:
             "name": str(row.get("name") or row["symbol"]),
             "payout": row.get("payout"),
             "is_otc": bool(row.get("isOtc", True)),
+            "open": row.get("open"),
         })
+    # Pocket Option can keep closed instruments in its catalogue while continuing
+    # to publish candles. Never present those as currently tradable.
+    catalogue = [item for item in catalogue if item["open"] is not False]
     if not catalogue:
-        raise FreeFeedError("The Pocket Option catalogue is empty for this API key.")
+        raise FreeFeedError("No currently open Pocket Option OTC instruments were returned.")
     return catalogue
 
 
