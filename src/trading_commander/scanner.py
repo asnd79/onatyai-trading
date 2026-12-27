@@ -39,7 +39,7 @@ def scan_otc_symbols(api_key: str, symbols: list[str]) -> dict:
             results.append({"symbol": symbol, "decision": "NO DATA", "reason": str(exc)})
     ranked = sorted(
         results,
-        key=lambda row: (row["decision"] in {"CALL", "PUT"}, row.get("feed_age_seconds", float("inf"))),
+        key=lambda row: (row["decision"] in {"CALL", "PUT"}, -row.get("feed_age_seconds", float("inf"))),
         reverse=True,
     )
     return {
