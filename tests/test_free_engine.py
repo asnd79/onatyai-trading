@@ -76,3 +76,38 @@ def test_snapshot_marks_usdt_quote_basis():
     ]
     _, features = _validated_snapshot("BTC/USD", bars, "Binance public Spot API", "BTCUSDT", now)
     assert "USDT" in features["quote_basis"]
+
+
+def test_crypto_feed_falls_back_after_binance_451(monkeypatch):
+    from datetime import timedelta
+    import trading_commander.free_market_data as md
+    now=datetime(2026, 12, 27, 18, 0, tzinfo=timezone.utc)
+    bars=[
+        {"time":now-timedelta(seconds=60*(30-i)), "open":100+i, "high":101+i, "low":99+i, "close":100+i}
+        for i in range(30)
+    ]
+    def blocked(symbol, clock):
+        raise md.FreeFeedError("Binance unavailable: HTTP Error 451")
+    monkeypatch.setattr(md, "_binance_bars", blocked)
+    monkeypatch.setattr(md, "_coinbase_bars", lambda symbol, clock:(bars, "BTC-USD"))
+    result, pair, provider=md._crypto_bars("BTC/USD", now)
+    assert provider=="Coinbase"
+    assert pair=="BTC-USD"
+    assert len(result)==30
+
+def test_crypto_feed_tries_kraken_if_binance_and_coinbase_fail(monkeypatch):
+    from datetime import timedelta
+    import trading_commander.free_market_data as md
+    now=datetime(2026, 12, 27, 18, 0, tzinfo=timezone.utc)
+    bars=[
+        {"time":now-timedelta(seconds=60*(30-i)), "open":100+i, "high":101+i, "low":99+i, "close":100+i}
+        for i in range(30)
+    ]
+    def unavailable(symbol, clock):
+        raise md.FreeFeedError("provider unavailable")
+    monkeypatch.setattr(md, "_binance_bars", unavailable)
+    monkeypatch.setattr(md, "_coinbase_bars", unavailable)
+    monkeypatch.setattr(md, "_kraken_bars", lambda symbol, clock:(bars, "XBTUSD"))
+    _, pair, provider=md._crypto_bars("BTC/USD", now)
+    assert provider=="Kraken"
+    assert pair=="XBTUSD"
