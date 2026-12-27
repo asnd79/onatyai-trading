@@ -113,6 +113,19 @@ if st.session_state.pocket_history:
     if payout is not None:
         st.metric("Current payout", f"{payout}%")
 
+    diagnostics = result.get("diagnostics")
+    if diagnostics:
+        with st.expander("Why this decision? — signal diagnostics", expanded=result["decision"] == "NO TRADE"):
+            st.write("**CALL setup:** " + ("All technical conditions passed." if diagnostics["call_conditions_met"] else "Not all conditions passed."))
+            st.write("**PUT setup:** " + ("All technical conditions passed." if diagnostics["put_conditions_met"] else "Not all conditions passed."))
+            st.write("**Volatility filter:** " + ("Blocked the signal." if diagnostics["volatility_blocked"] else "Passed."))
+            if diagnostics["failed_conditions"]:
+                st.write("Conditions not met:")
+                for condition in diagnostics["failed_conditions"]:
+                    st.write(f"- {condition}")
+            else:
+                st.success("All entry conditions passed.")
+
     review = result.get("ai_review", {})
     st.subheader("AI review")
     st.metric("Gemini + Groq review", review.get("consensus", "not run").replace("_", " ").title())
@@ -140,6 +153,7 @@ if st.session_state.pocket_history:
             "UTC": row["time"],
             "Instrument": row["symbol"],
             "Signal": row["result"]["decision"],
+            "Reason": row["result"].get("reason", ""),
             "AI review": row["result"].get("ai_review", {}).get("consensus", "not run"),
             "Price": row["result"]["snapshot"]["price"],
         }
