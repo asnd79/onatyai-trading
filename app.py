@@ -154,10 +154,21 @@ if catalogue and otcfeed_key:
 else:
     st.info("The scanner becomes available when the OTCFeed key and instrument catalogue are available.")
 
+entry_mode = st.radio(
+    "Entry conditions",
+    options=["Standard (original)", "Relaxed Entry – TEST"],
+    horizontal=True,
+    help="Relaxed mode widens RSI and volatility limits slightly. Experimental only; it does not establish profitability.",
+    key="entry_mode_choice",
+)
+selected_entry_mode = "relaxed_test" if entry_mode.startswith("Relaxed") else "standard"
+if selected_entry_mode == "relaxed_test":
+    st.warning("RELAXED TEST MODE: more permissive experimental signals. Use Pocket Option Demo only.")
+
 if st.button("Analyze selected Pocket Option OTC asset", type="primary", disabled=not bool(symbol)):
     try:
         with st.spinner("Fetching OTC candles and validating data..."):
-            result = analyze_otcfeed_mode(otcfeed_key, symbol)
+            result = analyze_otcfeed_mode(otcfeed_key, symbol, entry_mode=selected_entry_mode)
         with st.spinner("Requesting optional Gemini and Groq reviews..."):
             result["ai_review"] = review_signal_with_models(
                 result,
@@ -217,6 +228,10 @@ if st.session_state.pocket_history:
     result = item["result"]
     st.divider()
     st.subheader("Latest technical signal")
+    if result.get("entry_mode") == "relaxed_test":
+        st.warning("RELAXED ENTRY • TEST PROFILE")
+    else:
+        st.caption("Entry profile: Standard")
     st.title(result["decision"])
     st.write(result["reason"])
     st.caption(
