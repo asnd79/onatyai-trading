@@ -1,0 +1,39 @@
+import pytest
+
+import trading_commander.scanner as scanner
+
+
+def test_scanner_deduplicates_symbols_and_uses_shared_engine(monkeypatch):
+    calls = []
+    def fake_analyze(key, symbol):
+        calls.append(symbol)
+        return {
+            "decision": "CALL",
+            "reason": "aligned test conditions",
+            "snapshot": {"price": 1.2, "observed_at": "2026-12-27T00:00:00+00:00"},
+            "features": {"feed_age_seconds": 10},
+        }
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", fake_analyze)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc", "po.EURUSD_otc"])
+    assert calls == ["po.EURUSD_otc"]
+    assert result["requested"] == 1
+    assert result["signals"] == 1
+    assert result["results"][0]["decision"] == "CALL"
+
+
+def test_scanner_enforces_provider_free_tier_pair_limit():
+    with pytest.raises(ValueError, match="limited to 5"):
+        scanner.scan_otc_symbols("secret", [f"po.PAIR{i}_otc" for i in range(6)])
+
+
+def test_scanner_requires_key_and_symbol():
+    with pytest.raises(ValueError, match="API key"):
+        scanner.scan_otc_symbols("", ["po.EURUSD_otc"])
+    with pytest.raises(ValueError, match="Select at least one"):
+        scanner.scan_otc_symbols("secret", [])
+
+
+def test_scanner_blocks_non_pocket_option_symbol_without_provider_call(monkeypatch):
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", lambda *args: pytest.fail("must not call feed"))
+    result = scanner.scan_otc_symbols("secret", ["EURUSD"])
+    assert result["results"][0]["decision"] == "BLOCKED"
