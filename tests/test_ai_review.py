@@ -68,3 +68,39 @@ def test_gemini_uses_current_default_model_and_normalizes_legacy_name(monkeypatc
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
     ]
+
+
+def test_claude_parses_valid_json(monkeypatch):
+    monkeypatch.setattr(review, "_post_json", lambda *a, **k: {
+        "content": [{"type": "text", "text": json.dumps({
+            "verdict": "conflicts", "summary": "Momentum is mixed.", "risk_flags": ["indicator conflict"]
+        })}]
+    })
+    result = review.review_with_claude(SAMPLE, "fake-key")
+    assert result["status"] == "ok"
+    assert result["verdict"] == "conflicts"
+
+
+def test_claude_request_uses_anthropic_messages_api(monkeypatch):
+    calls = []
+
+    def fake_post(url, headers, payload):
+        calls.append((url, headers, payload))
+        return {"content": [{"type": "text", "text": json.dumps({
+            "verdict": "supports", "summary": "Evidence aligns.", "risk_flags": []
+        })}]}
+
+    monkeypatch.setattr(review, "_post_json", fake_post)
+    review.review_with_claude(SAMPLE, "secret-key")
+    assert calls[0][0] == "https://api.anthropic.com/v1/messages"
+    assert calls[0][1]["x-api-key"] == "secret-key"
+    assert calls[0][2]["model"] == "claude-sonnet-5-6"
+
+
+def test_consensus_supports_three_reviewers(monkeypatch):
+    monkeypatch.setattr(review, "review_with_gemini", lambda *a: {"status": "ok", "verdict": "supports"})
+    monkeypatch.setattr(review, "review_with_groq", lambda *a: {"status": "ok", "verdict": "supports"})
+    monkeypatch.setattr(review, "review_with_claude", lambda *a: {"status": "ok", "verdict": "supports"})
+    result = review.review_signal_with_models(SAMPLE, "g", "q", claude_key="c")
+    assert result["consensus"] == "supports"
+    assert result["reviews"]["Claude"]["verdict"] == "supports"
