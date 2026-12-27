@@ -4,9 +4,27 @@ from math import isfinite
 from trading_commander.schemas import MarketSnapshot
 
 YAHOO_SYMBOLS = {"EUR/USD":"EURUSD=X","GBP/USD":"GBPUSD=X","USD/JPY":"JPY=X","AUD/USD":"AUDUSD=X","BTC/USD":"BTC-USD","ETH/USD":"ETH-USD","XAU/USD":"GC=F"}
+FOREX_SYMBOLS = {"EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD"}
 
 class FreeFeedError(RuntimeError):
     pass
+
+def stale_feed_message(symbol: str, age: float, now: datetime) -> str:
+    """Explain the common weekend FX closure without weakening stale-data protection."""
+    utc_now = now.astimezone(timezone.utc)
+    weekday = utc_now.weekday()  # Monday=0, Sunday=6
+    weekend_closed = (
+        (weekday == 4 and utc_now.hour >= 22)
+        or weekday == 5
+        or (weekday == 6 and utc_now.hour < 22)
+    )
+    if symbol in FOREX_SYMBOLS and weekend_closed:
+        return (
+            f"{symbol} market is normally closed for the weekend; the latest candle is "
+            f"{age:.0f}s old. No signal will be issued. Recheck after the market reopens "
+            "(approximately Sunday 22:00 UTC; broker hours may differ)."
+        )
+    return f"Free market data is stale ({age:.0f}s); signal blocked. No signal will be issued."
 
 def build_free_snapshot(symbol: str):
     if symbol not in YAHOO_SYMBOLS:
@@ -35,7 +53,7 @@ def build_free_snapshot(symbol: str):
         raise FreeFeedError("At least 30 completed one-minute candles are required.")
     last=completed[-1]; observed=datetime.fromisoformat(last["time"]); age=(now-observed).total_seconds()
     if age<0 or age>180:
-        raise FreeFeedError(f"Free market data is stale ({age:.0f}s); signal blocked.")
+        raise FreeFeedError(stale_feed_message(symbol, age, now))
     closes=[b["close"] for b in completed]; highs=[b["high"] for b in completed]; lows=[b["low"] for b in completed]
     sma5=sum(closes[-5:])/5; sma20=sum(closes[-20:])/20
     diffs=[closes[i]-closes[i-1] for i in range(1,len(closes))]
