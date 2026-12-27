@@ -1,20 +1,31 @@
 # AI Trading Commander V1 — Free Mode
 
-A zero-API-key automatic technical scanner for research and Pocket Option Demo observation.
+A free technical market scanner for research and Pocket Option Demo observation. Trade execution remains manual.
 
-## Free operating mode
-- Fetches BTC/USD and ETH/USD 1-minute candles from Binance's public Spot API (BTCUSDT/ETHUSDT, no key; USDT is a USD proxy).\n- Fetches forex pairs and gold through Yahoo Finance using the `yfinance` package.
-- No Twelve Data key, OpenAI API key, Anthropic API key, or paid AI API is required.
-- Calculates SMA 5, SMA 20, RSI 14, 1-minute/5-minute momentum, and a short-term range filter.
-- Emits CALL, PUT, or NO TRADE using deterministic, inspectable technical rules.
-- Can scan once per minute while the Streamlit app is open and awake.
-- Stores the latest 100 signals in the active browser session.
-- No Pocket Option login, broker integration, browser automation, or order placement.
-- OTC is disabled. The user executes any experiment manually on Demo.
+## Market data sources
+- **Pocket Option OTC (OTCharts):** optional third-party, read-only data source. The app fetches the current OTC instrument catalogue and 1-minute candles from OTCharts. Set the Streamlit Secret `OTCHARTS_API_KEY` to enable it.
+- **Free public markets:** BTC/USD and ETH/USD from Binance public Spot API (BTCUSDT/ETHUSDT, USDT is a USD proxy) with Coinbase Exchange and Kraken fallback; forex and gold through Yahoo Finance using `yfinance`.
+- OTCharts is not Pocket Option's official API and does not access a user's broker account or place trades.
+- The app does not use Pocket Option login credentials, browser automation, or order placement.
+
+## OTCharts setup
+In Streamlit Community Cloud, open the app's **Settings → Secrets** and add:
+```toml
+OTCHARTS_API_KEY = "your_new_key_here"
+```
+Never commit the key to GitHub or paste it into source code, screenshots, or chat. If a key has been exposed, revoke it in OTCharts and create a replacement.
+
+The free OTCharts API tier is described by the provider as one selected book, five instruments and 200 requests in the first month, with no live streaming. The app therefore loads the catalogue with a one-hour cache and fetches candles only when the user manually requests an analysis; it does not poll the OTC candle endpoint every minute. Check the provider's current [API reference](https://otcharts.com/api) and [pricing](https://otcharts.com/pricing), as plan limits can change.
+
+The OTC connector:
+- Uses `Authorization: Bearer` authentication.
+- Requests Pocket Option's `otc` venue only and uses the exact symbol IDs returned by the live catalogue.
+- Marks the source and OTC status explicitly.
+- Excludes forming candles and blocks analysis if history is short, stale, malformed or contains gaps.
+- Normalizes the Pocket Option venue's UTC+2 candle clock to UTC for display and freshness checks.
 
 ## Run on Streamlit Community Cloud
 Repository: `asnd79/onatyai-trading`; branch: `main`; main file: `app.py`.
-No Secrets configuration is required for the free mode.
 
 ## Run locally (Windows)
 ```powershell
@@ -31,10 +42,10 @@ pytest -q
 ```
 GitHub Actions runs the automated test suite on pushes and pull requests.
 
-## Important limitations
-- Crypto uses Binance's public Spot API with USDT-quoted pairs; this is not the same as a broker's USD or OTC quote and can be unavailable in some regions. Forex and gold use Yahoo Finance through yfinance, an unofficial access method with no real-time or uptime guarantee. Both feeds are blocked when the latest completed candle is older than 180 seconds.
-- Yahoo prices may differ from Pocket Option quotes; never use this feed for OTC.
-- This free mode is technical-rule automation, **not ChatGPT or Claude**. Automatic independent LLM consensus requires paid API access or a separately hosted local model.
-- The rules are an initial test baseline, not a proven strategy. No measured win rate, backtest, calibrated probability, or profitability claim is available.
-- Free Streamlit hosting may sleep. Scanning runs only while the app session remains open and awake; it is not a 24/7 background service.
+## Signal logic and limitations
+- Calculates SMA 5, SMA 20, RSI 14, 1-minute/5-minute momentum, and a short-term range filter.
+- Emits CALL, PUT, or NO TRADE using deterministic, inspectable technical rules; it is not ChatGPT or Claude.
+- No measured win rate, calibrated probability, backtest result, or profitability claim is available.
+- OTCharts is a third-party data source. Its OTC quotes can differ from the broker's live screen or execution quote; compare timestamps and prices in Pocket Option Demo before interpreting signals.
+- Free Streamlit hosting may sleep. Automatic scanning is only available for public free feeds while the app session remains open and awake. OTCharts free-tier analysis is manual to protect the request allowance.
 - Use Demo only. Never enter Pocket Option credentials into this application.
