@@ -29,7 +29,38 @@ def _get_json(path: str, api_key: str, params: dict | None = None) -> dict:
         with urlopen(request, timeout=12) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except Exception as exc:
-        raise FreeFeedError(f"OTCharts request failed: {exc}") from exc
+        # Preserve OTCharts' JSON refusal body so users can distinguish plan,
+        # key, quota and venue problems without exposing the API credential.
+        status = getattr(exc, "code", None)
+        body = ""
+        if status is not None and hasattr(exc, "read"):
+            try:
+                body = exc.read().decode("utf-8", errors="replace")
+            except Exception:
+                body = ""
+        try:
+            detail = json.loads(body).get("error", body) if body else ""
+        except Exception:
+            detail = body
+        if status == 402:
+            raise FreeFeedError(
+                "OTCharts returned HTTP 402: the API key is recognized, but the provider is not currently allowing this account's API plan. "
+                "OTCharts currently states that its free API tier is paused. This is a provider-side plan restriction, not a Streamlit Secrets problem. "
+                "Do not keep retrying; contact OTCharts support or use a paid API plan only if you choose. "
+                f"Provider detail: {detail}"
+            ) from exc
+        if status == 403:
+            raise FreeFeedError(
+                f"OTCharts returned HTTP 403: the selected plan does not open this venue or instrument. Check GET /v1/venues and the five free instruments. Provider detail: {detail}"
+            ) from exc
+        if status == 401:
+            raise FreeFeedError(
+                "OTCharts returned HTTP 401: the key is missing, revoked, unknown, or the account email is unconfirmed. Check the key in Streamlit Secrets and the OTCharts account. "
+                f"Provider detail: {detail}"
+            ) from exc
+        raise FreeFeedError(
+            f"OTCharts request failed (HTTP {status if status is not None else 'network'}): {detail or str(exc)}"
+        ) from exc
     if not isinstance(payload, dict):
         raise FreeFeedError("OTCharts returned an unexpected response.")
     if payload.get("error"):
