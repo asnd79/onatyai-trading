@@ -49,6 +49,24 @@ def _evaluate(snapshot, features: dict, entry_mode: str = "standard") -> dict:
         bearish = features["sma_5"] < features["sma_20"] and features["change_5m_pct"] < 0 and 32 <= features["rsi_14"] <= 48 and features["change_1m_pct"] < 0
         max_range_pct = 0.8
         profile_label = "Standard"
+        if not bullish and not bearish:
+            # Standard keeps its original preferred alignment rules, but when
+            # they do not align it still emits the dominant direction.
+            votes = (
+                (1 if features["sma_5"] > features["sma_20"] else -1 if features["sma_5"] < features["sma_20"] else 0)
+                + (1 if features["change_5m_pct"] > 0 else -1 if features["change_5m_pct"] < 0 else 0)
+                + (1 if features["change_1m_pct"] > 0 else -1 if features["change_1m_pct"] < 0 else 0)
+                + (1 if features["rsi_14"] >= 50 else -1)
+            )
+            if votes == 0:
+                if features["change_5m_pct"] != 0:
+                    votes = 1 if features["change_5m_pct"] > 0 else -1
+                elif features["sma_5"] != features["sma_20"]:
+                    votes = 1 if features["sma_5"] > features["sma_20"] else -1
+                else:
+                    votes = 1 if features["rsi_14"] >= 50 else -1
+            bullish = votes >= 0
+            bearish = not bullish
     if entry_mode == "relaxed_test":
         if bullish:
             decision, reason = "CALL", f"{profile_label}: CALL/PUT-only experimental directional classification. " + (
@@ -60,14 +78,12 @@ def _evaluate(snapshot, features: dict, entry_mode: str = "standard") -> dict:
                 "Standard bearish conditions aligned." if features["range_14_pct"] <= max_range_pct
                 else "PUT selected by directional vote despite elevated volatility; signal quality is not confirmed."
             )
-    elif features["range_14_pct"] > max_range_pct:
-        decision, reason = "NO TRADE", f"Short-term range exceeds the {profile_label} volatility limit ({max_range_pct}%)."
     elif bullish:
-        decision, reason = "CALL", f"{profile_label}: bullish SMA alignment, positive 5-minute momentum, RSI in range, and no strong 1-minute opposition."
+        decision, reason = "CALL", f"{profile_label}: CALL selected from bullish alignment or the dominant directional vote. This is not a quality-filtered entry."
     elif bearish:
-        decision, reason = "PUT", f"{profile_label}: bearish SMA alignment, negative 5-minute momentum, RSI in range, and no strong 1-minute opposition."
+        decision, reason = "PUT", f"{profile_label}: PUT selected from bearish alignment or the dominant directional vote. This is not a quality-filtered entry."
     else:
-        decision, reason = "NO TRADE", f"{profile_label}: trend, momentum, and RSI conditions are not sufficiently aligned."
+        decision, reason = "NO TRADE", f"{profile_label}: directional vote selected a side despite mixed indicators."
     return {
         "snapshot": snapshot.model_dump(mode="json"),
         "features": features,
