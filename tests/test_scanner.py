@@ -37,3 +37,15 @@ def test_scanner_blocks_non_pocket_option_symbol_without_provider_call(monkeypat
     monkeypatch.setattr(scanner, "analyze_otcfeed_mode", lambda *args: pytest.fail("must not call feed"))
     result = scanner.scan_otc_symbols("secret", ["EURUSD"])
     assert result["results"][0]["decision"] == "BLOCKED"
+
+def test_scanner_ranks_fresher_valid_signals_first(monkeypatch):
+    def fake_analyze(key, symbol):
+        age = 8 if symbol.endswith("EURUSD_otc") else 40
+        return {
+            "decision": "CALL", "reason": "test",
+            "snapshot": {"price": 1.0, "observed_at": "2026-12-27T00:00:00+00:00"},
+            "features": {"feed_age_seconds": age},
+        }
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", fake_analyze)
+    result = scanner.scan_otc_symbols("secret", ["po.GBPUSD_otc", "po.EURUSD_otc"])
+    assert result["results"][0]["symbol"] == "po.EURUSD_otc"
