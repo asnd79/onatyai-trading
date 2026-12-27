@@ -111,3 +111,43 @@ def test_crypto_feed_tries_kraken_if_binance_and_coinbase_fail(monkeypatch):
     _, pair, provider=md._crypto_bars("BTC/USD", now)
     assert provider=="Kraken"
     assert pair=="XBTUSD"
+
+
+def test_relaxed_test_mode_widens_rsi_and_allows_tiny_counter_move(monkeypatch):
+    from trading_commander.free_engine import analyze_otcfeed_mode
+
+    class Snapshot:
+        def model_dump(self, mode=None):
+            return {"snapshot_id": "test"}
+
+    features = {
+        "sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": 0.03,
+        "rsi_14": 50, "change_1m_pct": -0.01, "range_14_pct": 0.9,
+    }
+    monkeypatch.setattr(
+        "trading_commander.free_engine.build_otcfeed_snapshot",
+        lambda key, symbol, timeframe: (Snapshot(), features),
+    )
+    result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc", entry_mode="relaxed_test")
+    assert result["decision"] == "CALL"
+    assert result["entry_mode"] == "relaxed_test"
+
+
+def test_standard_mode_remains_strict_and_unchanged(monkeypatch):
+    from trading_commander.free_engine import analyze_otcfeed_mode
+
+    class Snapshot:
+        def model_dump(self, mode=None):
+            return {"snapshot_id": "test"}
+
+    features = {
+        "sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": 0.03,
+        "rsi_14": 50, "change_1m_pct": -0.01, "range_14_pct": 0.9,
+    }
+    monkeypatch.setattr(
+        "trading_commander.free_engine.build_otcfeed_snapshot",
+        lambda key, symbol, timeframe: (Snapshot(), features),
+    )
+    result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc")
+    assert result["decision"] == "NO TRADE"
+    assert result["entry_mode"] == "standard"
