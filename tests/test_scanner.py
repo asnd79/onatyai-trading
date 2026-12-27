@@ -1,0 +1,81 @@
+import pytest
+
+import trading_commander.scanner as scanner
+
+
+def test_scanner_deduplicates_symbols_and_uses_shared_engine(monkeypatch):
+    calls = []
+    def fake_analyze(key, symbol):
+        calls.append(symbol)
+        return {
+            "decision": "CALL",
+            "reason": "aligned test conditions",
+            "snapshot": {"price": 1.2, "observed_at": "2026-12-27T00:00:00+00:00"},
+            "features": {"feed_age_seconds": 10},
+        }
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", fake_analyze)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc", "po.EURUSD_otc"])
+    assert calls == ["po.EURUSD_otc"]
+    assert result["requested"] == 1
+    assert result["signals"] == 1
+    assert result["results"][0]["decision"] == "CALL"
+
+
+def test_scanner_enforces_provider_free_tier_pair_limit():
+    with pytest.raises(ValueError, match="limited to 5"):
+        scanner.scan_otc_symbols("secret", [f"po.PAIR{i}_otc" for i in range(6)])
+
+
+def test_scanner_requires_key_and_symbol():
+    with pytest.raises(ValueError, match="API key"):
+        scanner.scan_otc_symbols("", ["po.EURUSD_otc"])
+    with pytest.raises(ValueError, match="Select at least one"):
+        scanner.scan_otc_symbols("secret", [])
+
+
+def test_scanner_blocks_non_pocket_option_symbol_without_provider_call(monkeypatch):
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", lambda *args: pytest.fail("must not call feed"))
+    result = scanner.scan_otc_symbols("secret", ["EURUSD"])
+    assert result["results"][0]["decision"] == "BLOCKED"
+
+def test_scanner_ranks_fresher_valid_signals_first(monkeypatch):
+    def fake_analyze(key, symbol):
+        age = 8 if symbol.endswith("EURUSD_otc") else 40
+        return {
+            "decision": "CALL", "reason": "test",
+            "snapshot": {"price": 1.0, "observed_at": "2026-12-27T00:00:00+00:00"},
+            "features": {"feed_age_seconds": age},
+        }
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", fake_analyze)
+    result = scanner.scan_otc_symbols("secret", ["po.GBPUSD_otc", "po.EURUSD_otc"])
+    assert result["results"][0]["symbol"] == "po.EURUSD_otc"
+
+def test_scanner_counts_no_trade_reasons_and_missing_data(monkeypatch):
+    def fake_analyze(key, symbol):
+        if symbol.endswith("EURUSD_otc"):
+            return {"decision": "NO TRADE", "reason": "Volatility filter blocked", "snapshot": {"price": 1.0, "observed_at": "2026-12-27T00:00:00+00:00"}, "features": {"feed_age_seconds": 5}}
+        raise RuntimeError("provider timeout")
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", fake_analyze)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc", "po.GBPUSD_otc"])
+    assert result["no_trade_reasons"] == [{"reason": "Volatility filter blocked", "count": 1}]
+    assert result["blocked_or_missing"] == 1
+
+
+def test_scanner_classifies_otcfeed_daily_chart_limit_separately(monkeypatch):
+    def denied(*args):
+        raise RuntimeError("OTCFeed denied request (HTTP 403). Free plan: 5 charts a day. Today you opened 5.")
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", denied)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"])
+    assert result["results"][0]["decision"] == "QUOTA EXCEEDED"
+    assert result["quota_blocked"] is True
+    assert result["issue_counts"] == {"QUOTA EXCEEDED": 1}
+    assert result["no_trade_reasons"] == []
+
+
+def test_scanner_classifies_non_quota_403_as_plan_restriction(monkeypatch):
+    def denied(*args):
+        raise RuntimeError("OTCFeed denied request (HTTP 403). This endpoint is not included in your plan.")
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", denied)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"])
+    assert result["results"][0]["decision"] == "PLAN RESTRICTION"
+    assert result["quota_blocked"] is False

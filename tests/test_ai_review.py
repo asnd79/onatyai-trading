@@ -50,3 +50,21 @@ def test_missing_keys_do_not_call_providers(monkeypatch):
     result = review.review_signal_with_models(SAMPLE)
     assert result["consensus"] == "unavailable"
     assert result["reviews"]["Gemini"]["status"] == "not_configured"
+
+
+def test_gemini_uses_current_default_model_and_normalizes_legacy_name(monkeypatch):
+    calls = []
+
+    def fake_post(url, headers, payload):
+        calls.append(url)
+        return {"candidates": [{"content": {"parts": [{"text": json.dumps({
+            "verdict": "uncertain", "summary": "Insufficient evidence.", "risk_flags": []
+        })}]}}]}
+
+    monkeypatch.setattr(review, "_post_json", fake_post)
+    review.review_with_gemini(SAMPLE, "fake-key")
+    review.review_with_gemini(SAMPLE, "fake-key", "models/gemini-2.5-flash")
+    assert calls == [
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+    ]
