@@ -33,3 +33,46 @@ def test_crypto_stale_message_does_not_claim_weekend_market_closure():
     message = stale_feed_message("BTC/USD", 159403, now)
     assert "stale" in message
     assert "closed for the weekend" not in message
+
+
+from datetime import datetime, timezone
+from trading_commander.free_market_data import (
+    stale_feed_message, _validated_snapshot, BINANCE_SYMBOLS
+)
+
+def test_weekend_forex_stale_message_explains_market_closure():
+    now = datetime(2026, 12, 27, 18, 0, tzinfo=timezone.utc)
+    message = stale_feed_message("EUR/USD", 159403, now)
+    assert "closed for the weekend" in message
+    assert "No signal" in message
+
+def test_crypto_stale_message_does_not_claim_weekend_market_closure():
+    now = datetime(2026, 12, 27, 18, 0, tzinfo=timezone.utc)
+    message = stale_feed_message("BTC/USD", 159403, now)
+    assert "stale" in message
+    assert "closed for the weekend" not in message
+
+def test_binance_mapping_uses_usdt_spot_pairs():
+    assert BINANCE_SYMBOLS == {"BTC/USD": "BTCUSDT", "ETH/USD": "ETHUSDT"}
+
+def test_snapshot_rejects_stale_crypto_bars():
+    now = datetime(2026, 12, 27, 18, 0, tzinfo=timezone.utc)
+    bars = [
+        {"time": datetime(2026, 12, 27, 17, 50, tzinfo=timezone.utc), "open": 100.0,
+         "high": 101.0, "low": 99.0, "close": 100.0}
+        for _ in range(30)
+    ]
+    import pytest
+    from trading_commander.free_market_data import FreeFeedError
+    with pytest.raises(FreeFeedError, match="stale"):
+        _validated_snapshot("BTC/USD", bars, "test", "BTCUSDT", now)
+
+def test_snapshot_marks_usdt_quote_basis():
+    now = datetime(2026, 12, 27, 18, 0, tzinfo=timezone.utc)
+    bars = [
+        {"time": now.replace(second=0, microsecond=0) - __import__("datetime").timedelta(minutes=30-i),
+         "open": 100.0+i, "high": 101.0+i, "low": 99.0+i, "close": 100.0+i}
+        for i in range(30)
+    ]
+    _, features = _validated_snapshot("BTC/USD", bars, "Binance public Spot API", "BTCUSDT", now)
+    assert "USDT" in features["quote_basis"]
