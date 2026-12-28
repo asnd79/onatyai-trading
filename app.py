@@ -252,7 +252,7 @@ def _paper_automation_cycle():
         with st.spinner("Paper trading: scanning completed OTC candles..."):
             result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value)
         st.session_state.paper_api_calls += result["requested"]
-        if result.get("quota_blocked") or result.get("blocked_or_missing", 0) == len(symbols):
+        if result.get("quota_blocked") or result.get("blocked_or_missing", 0) > 0:
             st.session_state.paper_auto_enabled = False
             st.session_state.paper_last_error = "Provider quota, plan, or data error. Automation stopped safely."
         price_map = {
