@@ -1,7 +1,7 @@
 """Safe, session-scoped OTC paper-trading simulator. Never connects to a broker."""
 from __future__ import annotations
 
-from datetime import datetime, timezone, date
+from datetime import datetime, timezone
 from uuid import uuid4
 
 OTC_PREFIX = "po."
@@ -59,7 +59,6 @@ def _refresh_daily_guard(account: dict) -> None:
         account["day_start_balance"] = float(account["balance"])
         account["paused"] = False
         account["pause_reason"] = ""
-        account["loss_streak"] = 0
 
 
 def risk_status(account: dict) -> dict:
