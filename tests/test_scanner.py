@@ -5,7 +5,7 @@ import trading_commander.scanner as scanner
 
 def test_scanner_deduplicates_symbols_and_uses_shared_engine(monkeypatch):
     calls = []
-    def fake_analyze(key, symbol):
+    def fake_analyze(key, symbol, **kwargs):
         calls.append(symbol)
         return {
             "decision": "CALL",
@@ -62,7 +62,7 @@ def test_scanner_counts_no_trade_reasons_and_missing_data(monkeypatch):
 
 
 def test_scanner_classifies_otcfeed_daily_chart_limit_separately(monkeypatch):
-    def denied(*args):
+    def denied(*args, **kwargs):
         raise RuntimeError("OTCFeed denied request (HTTP 403). Free plan: 5 charts a day. Today you opened 5.")
     monkeypatch.setattr(scanner, "analyze_otcfeed_mode", denied)
     result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"])
