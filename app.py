@@ -10,13 +10,14 @@ from trading_commander.free_engine import analyze_otcfeed_mode
 from trading_commander.otcfeed import get_pocket_option_catalogue
 from trading_commander.scanner import scan_otc_symbols
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
+from trading_commander.paper_trading import new_paper_account, account_summary, open_paper_trades, settle_due_trades
 
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
 st.title("AI Trading Commander")
-st.caption("Pocket Option OTC only • OTCFeed market data • Gemini + Groq review • manual execution only")
+st.caption("Pocket Option OTC only • OTCFeed market data • Gemini + Groq review • fully automatic virtual paper trading only")
 st.warning(
-    "Demo and research only. No Pocket Option login, account access, or order execution. "
-    "Signals are experimental and have no verified win rate."
+    "Research simulation only. Paper Trading uses virtual funds; no Pocket Option login or real orders. "
+    "Results use OTCFeed candles and are not a verified broker win rate."
 )
 
 
@@ -49,7 +50,7 @@ with st.sidebar:
     st.caption("Data source: OTCFeed Pocket Option OTC")
     st.caption("Analysis timeframe: completed 1-minute candles")
     st.caption("Free tier: 5 different pairs/day, 50 requests/day, no live stream")
-    st.caption("Execution: manual only")
+    st.caption("Paper trading: automatic virtual only • Broker orders: disabled")
     st.divider()
     st.subheader("AI reviewers")
     st.write(f"Gemini: {'Connected key found' if gemini_key else 'Not configured'}")
@@ -86,6 +87,16 @@ if "pocket_history" not in st.session_state:
     st.session_state.pocket_history = []
 if "signal_journal" not in st.session_state:
     st.session_state.signal_journal = []
+if "paper_account" not in st.session_state:
+    st.session_state.paper_account = new_paper_account(1000.0)
+if "paper_auto_enabled" not in st.session_state:
+    st.session_state.paper_auto_enabled = False
+if "paper_api_calls" not in st.session_state:
+    st.session_state.paper_api_calls = 0
+if "paper_api_day" not in st.session_state:
+    st.session_state.paper_api_day = datetime.now(timezone.utc).date().isoformat()
+if "paper_last_error" not in st.session_state:
+    st.session_state.paper_last_error = ""
 
 
 # V2 scanner is deliberately user-triggered: the OTCFeed free plan has strict
@@ -93,8 +104,8 @@ if "signal_journal" not in st.session_state:
 st.divider()
 st.subheader("V2 • OTC market scanner")
 st.caption(
-    "Scan up to 5 selected Pocket Option OTC pairs in one manual run. "
-    "Each pair uses one candle request. No background polling or auto-trading."
+    "Manual scanner: up to 5 selected Pocket Option OTC pairs per run. "
+    "Automatic virtual trading is a separate opt-in module below."
 )
 if catalogue and otcfeed_key:
     scan_labels = {
@@ -162,9 +173,138 @@ entry_mode = st.radio(
     key="entry_mode_choice",
 )
 selected_entry_mode = "relaxed_test" if entry_mode.startswith("Relaxed") else "standard"
+
+st.divider()
+st.subheader("Automated Paper Trading • OTC only")
+st.caption(
+    "Automatic virtual entries and settlement while this browser session remains active. "
+    "The simulator reserves a maximum of 15 OTCFeed candle requests per UTC day and scans every minute. "
+    "Select only pairs you intend to test; each distinct pair may also count toward your provider's daily chart limit."
+)
+paper_status = account_summary(st.session_state.paper_account)
+pc1, pc2, pc3, pc4 = st.columns(4)
+pc1.metric("Virtual balance", f'${paper_status["balance"]:.2f}')
+pc2.metric("Closed trades", paper_status["closed"])
+pc3.metric("Wins / losses", f'{paper_status["wins"]} / {paper_status["losses"]}')
+pc4.metric("Simulated win rate", "—" if paper_status["win_rate"] is None else f'{paper_status["win_rate"]:.1f}%')
+st.caption(
+    f'Adaptive risk now: {paper_status["risk_percent"]:.2f}% per trade • '
+    f'Open: {paper_status["open"]}/3 • Daily virtual drawdown: {paper_status["daily_loss_pct"]:.2f}% • '
+    f'Automation quota: {st.session_state.paper_api_calls}/15 requests today (UTC).'
+)
+st.info(
+    "Protection: maximum 3 open virtual trades, 3% daily loss stop, pause after 3 consecutive losses, "
+    "and 0.25%-1.00% adaptive stake sizing. No martingale. Assumed payout is 80% unless configured in code."
+)
+paper_col1, paper_col2, paper_col3 = st.columns(3)
+if paper_col1.button("Start automatic paper trading", disabled=not bool(otcfeed_key and catalogue and st.session_state.get("v2_scan_selection"))):
+    st.session_state.paper_auto_enabled = True
+    st.session_state.paper_last_error = ""
+    st.rerun()
+if paper_col2.button("Stop automation"):
+    st.session_state.paper_auto_enabled = False
+    st.rerun()
+if paper_col3.button("Reset virtual account"):
+    st.session_state.paper_auto_enabled = False
+    st.session_state.paper_account = new_paper_account(1000.0)
+    st.session_state.paper_api_calls = 0
+    st.session_state.paper_api_day = datetime.now(timezone.utc).date().isoformat()
+    st.session_state.paper_last_error = ""
+    st.rerun()
+
+if st.session_state.paper_auto_enabled:
+    st.success("Automation enabled for this active browser session. The next scan runs now and repeats every minute.")
+else:
+    st.caption("Automation is stopped. Start it to begin simulated trading.")
+
+@st.fragment(run_every="1m")
+def _paper_automation_cycle():
+    if not st.session_state.get("paper_auto_enabled"):
+        return
+    today = datetime.now(timezone.utc).date().isoformat()
+    if st.session_state.paper_api_day != today:
+        st.session_state.paper_api_day = today
+        st.session_state.paper_api_calls = 0
+    account = st.session_state.paper_account
+    current_risk = account_summary(account)
+    if current_risk["paused"]:
+        st.session_state.paper_auto_enabled = False
+        st.error("Safety pause: " + current_risk["pause_reason"])
+        return
+    remaining = 15 - int(st.session_state.paper_api_calls)
+    if remaining <= 0:
+        st.session_state.paper_auto_enabled = False
+        st.warning("Automation stopped: the app's 15-request daily safety budget is exhausted.")
+        return
+    selected = st.session_state.get("v2_scan_selection", [])
+    labels = {
+        f'{item["name"]} — {item["symbol"]}': item["symbol"]
+        for item in catalogue
+    }
+    symbols = [labels[label] for label in selected if label in labels][:remaining]
+    if not symbols:
+        st.session_state.paper_auto_enabled = False
+        st.warning("Choose at least one OTC instrument in the V2 scanner to enable automation.")
+        return
+    try:
+        mode = st.session_state.get("entry_mode_choice", "Standard (original)")
+        mode_value = "relaxed_test" if str(mode).startswith("Relaxed") else "standard"
+        with st.spinner("Paper trading: scanning completed OTC candles..."):
+            result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value)
+        st.session_state.paper_api_calls += result["requested"]
+        has_provider_error = result.get("quota_blocked") or result.get("blocked_or_missing", 0) > 0
+        if has_provider_error:
+            st.session_state.paper_auto_enabled = False
+            st.session_state.paper_last_error = "Provider quota, plan, or data error. Automation stopped safely."
+        price_map = {
+            row["symbol"]: {"price": row.get("price"), "observed_at": row.get("observed_at")}
+            for row in result["results"] if row.get("price") is not None and row.get("observed_at")
+        }
+        settled = settle_due_trades(account, price_map)
+        # A partial/failed scan may settle positions with valid fresh quotes, but must never open new ones.
+        opened = 0 if has_provider_error else open_paper_trades(account, result["results"], payout_rate=0.80)
+        account["last_cycle_at"] = datetime.now(timezone.utc).isoformat()
+        st.session_state.paper_last_cycle = {
+            "opened": opened, "settled": settled, "requested": result["requested"],
+            "signals": result["signals"], "results": result["results"],
+        }
+        if st.session_state.paper_last_error:
+            st.error(st.session_state.paper_last_error)
+        st.caption(
+            f'Last cycle: {account["last_cycle_at"]} UTC • '
+            f'{result["requested"]} data requests • {opened} virtual entries • {settled} settled.'
+        )
+        st.dataframe([
+            {"Pair": row["symbol"], "Signal": row["decision"], "Price": row.get("price"), "Reason": row["reason"]}
+            for row in result["results"]
+        ], use_container_width=True, hide_index=True)
+        if account["trades"]:
+            st.dataframe([
+                {"Time": t["entry_time"], "Pair": t["symbol"], "Direction": t["decision"],
+                 "Entry": t["entry_price"], "Stake": t["stake"], "Status": t["status"],
+                 "Outcome": t["outcome"], "P/L": t["pnl"]}
+                for t in account["trades"][:50]
+            ], use_container_width=True, hide_index=True)
+    except Exception as exc:
+        st.session_state.paper_auto_enabled = False
+        st.session_state.paper_last_error = str(exc)
+        st.error("Automation stopped after a data/provider error: " + str(exc))
+
+_paper_automation_cycle()
+
+if st.session_state.paper_account["trades"]:
+    paper_csv = io.StringIO()
+    paper_fields = ["id", "symbol", "decision", "entry_price", "entry_time", "stake", "risk_percent",
+                    "payout_rate", "status", "outcome", "exit_price", "exit_time", "pnl"]
+    paper_writer = csv.DictWriter(paper_csv, fieldnames=paper_fields)
+    paper_writer.writeheader()
+    paper_writer.writerows([{key: trade.get(key) for key in paper_fields} for trade in st.session_state.paper_account["trades"]])
+    st.download_button("Download paper-trading journal (CSV)", paper_csv.getvalue().encode("utf-8-sig"),
+                       "paper_trading_journal.csv", "text/csv")
+
 st.info(
     "Quality filters are active in both profiles. Standard requires tighter indicator alignment and a 14-bar range no higher than 0.8%; "
-    "Relaxed TEST allows wider RSI/short-term movement and a range no higher than 1.2%. "
+    "Relaxed TEST allows wider RSI/short-term movement and a range no higher than 1.5%. "
     "Conflicting indicators or excessive volatility return NO TRADE. Provider/data errors also block analysis. Demo only."
 )
 
@@ -301,5 +441,5 @@ st.write(
     "it does not include live streaming. The connector uses UTC candle-open timestamps, excludes incomplete candles, "
     "and blocks stale or discontinuous data. Compare prices and candle closes with Pocket Option Demo before relying "
     "on any analysis. Gemini and Groq provide commentary only; neither can change CALL or PUT. "
-    "No broker credentials are requested and no trade is placed. Use Demo only."
+    "No broker credentials are requested and no real trade is placed. Paper positions are virtual simulations only."
 )
