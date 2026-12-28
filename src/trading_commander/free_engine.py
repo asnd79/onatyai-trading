@@ -4,6 +4,72 @@ from trading_commander.otcfeed import build_otcfeed_snapshot
 from trading_commander.free_market_data import FreeFeedError
 
 
+def _build_diagnostics(features: dict, entry_mode: str, bullish: bool, bearish: bool, max_range_pct: float) -> dict:
+    """Explain each existing entry rule without changing the signal decision."""
+    if entry_mode == "relaxed_test":
+        call_rsi_band = (45, 75)
+        put_rsi_band = (25, 55)
+        call_last_candle = features["change_1m_pct"] >= -0.05
+        put_last_candle = features["change_1m_pct"] <= 0.05
+        call_last_label = "Latest 1-minute change is below the -0.05% tolerance"
+        put_last_label = "Latest 1-minute change is above the +0.05% tolerance"
+    else:
+        call_rsi_band = (52, 68)
+        put_rsi_band = (32, 48)
+        call_last_candle = features["change_1m_pct"] > 0
+        put_last_candle = features["change_1m_pct"] < 0
+        call_last_label = "Latest 1-minute change is not positive"
+        put_last_label = "Latest 1-minute change is not negative"
+
+    checks = {
+        "trend_bullish": features["sma_5"] > features["sma_20"],
+        "momentum_5m_bullish": features["change_5m_pct"] > 0,
+        "rsi_bullish_band": call_rsi_band[0] <= features["rsi_14"] <= call_rsi_band[1],
+        "last_candle_bullish": call_last_candle,
+        "trend_bearish": features["sma_5"] < features["sma_20"],
+        "momentum_5m_bearish": features["change_5m_pct"] < 0,
+        "rsi_bearish_band": put_rsi_band[0] <= features["rsi_14"] <= put_rsi_band[1],
+        "last_candle_bearish": put_last_candle,
+        "volatility_within_limit": features["range_14_pct"] <= max_range_pct,
+    }
+    call_keys = ("trend_bullish", "momentum_5m_bullish", "rsi_bullish_band", "last_candle_bullish")
+    put_keys = ("trend_bearish", "momentum_5m_bearish", "rsi_bearish_band", "last_candle_bearish")
+    labels = {
+        "trend_bullish": "SMA5 is not above SMA20",
+        "momentum_5m_bullish": "5-minute momentum is not positive",
+        "rsi_bullish_band": f"RSI is outside the CALL band ({call_rsi_band[0]}–{call_rsi_band[1]})",
+        "last_candle_bullish": call_last_label,
+        "trend_bearish": "SMA5 is not below SMA20",
+        "momentum_5m_bearish": "5-minute momentum is not negative",
+        "rsi_bearish_band": f"RSI is outside the PUT band ({put_rsi_band[0]}–{put_rsi_band[1]})",
+        "last_candle_bearish": put_last_label,
+    }
+    call_failed = [labels[key] for key in call_keys if not checks[key]]
+    put_failed = [labels[key] for key in put_keys if not checks[key]]
+    volatility_blocked = not checks["volatility_within_limit"]
+
+    failed_conditions = []
+    if volatility_blocked:
+        failed_conditions.append(
+            f"14-bar range {features['range_14_pct']:.3f}% exceeds the {max_range_pct:.2f}% limit"
+        )
+    elif not bullish and not bearish:
+        failed_conditions.extend(f"CALL: {item}" for item in call_failed)
+        failed_conditions.extend(f"PUT: {item}" for item in put_failed)
+
+    return {
+        "checks": checks,
+        "failed_conditions": failed_conditions,
+        "call_failed_conditions": call_failed,
+        "put_failed_conditions": put_failed,
+        "call_conditions_met": bullish,
+        "put_conditions_met": bearish,
+        "volatility_blocked": volatility_blocked,
+        "range_limit_pct": max_range_pct,
+        "rules_version": "diagnostics-v1-same-entry-rules",
+    }
+
+
 def _evaluate(snapshot, features: dict, entry_mode: str = "standard") -> dict:
     """Return a directional signal only when profile-specific quality filters pass."""
     if entry_mode not in {"standard", "relaxed_test"}:
@@ -62,11 +128,14 @@ def _evaluate(snapshot, features: dict, entry_mode: str = "standard") -> dict:
             "SMA, momentum, RSI and short-term movement must agree; no direction was forced."
         )
 
+    diagnostics = _build_diagnostics(features, entry_mode, bullish, bearish, max_range_pct)
+
     return {
         "snapshot": snapshot.model_dump(mode="json"),
         "features": features,
         "decision": decision,
         "reason": reason,
+        "diagnostics": diagnostics,
         "entry_mode": entry_mode,
         "engine": "Deterministic technical rules (not ChatGPT/Claude)",
     }
