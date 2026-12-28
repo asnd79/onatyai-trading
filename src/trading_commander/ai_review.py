@@ -108,35 +108,6 @@ def review_with_groq(result: dict, api_key: str, model: str = "openai/gpt-oss-20
 
 
 
-def review_with_claude(result: dict, api_key: str, model: str = "claude-sonnet-4-20250514",
-                       prior_reviews: dict | None = None) -> dict:
-    if not api_key:
-        return {"status": "not_configured"}
-    prompt = _prompt(result)
-    if prior_reviews:
-        prompt += "\\nPreliminary independent AI reviews (opinions, not facts): " + json.dumps(prior_reviews, ensure_ascii=False)
-        prompt += "\\nCritically compare them using only the supplied numerical evidence. Consensus is not proof."
-    payload = {
-        "model": model,
-        "max_tokens": 350,
-        "temperature": 0.1,
-        "system": "You are a cautious independent strategic reviewer. Do not predict guaranteed outcomes or issue trade instructions. Return valid JSON only.",
-        "messages": [{"role": "user", "content": prompt}],
-    }
-    data = _post_json(
-        "https://api.anthropic.com/v1/messages",
-        {"x-api-key": api_key, "anthropic-version": "2023-06-01"},
-        payload,
-    )
-    try:
-        raw = "".join(block["text"] for block in data["content"]
-                      if isinstance(block, dict) and block.get("type") == "text")
-        parsed = json.loads(raw)
-    except (KeyError, TypeError, json.JSONDecodeError) as exc:
-        raise AIReviewError("Claude response was not valid review JSON.") from exc
-    return _validate_review(parsed)
-
-
 def _validate_review(value: dict) -> dict:
     if not isinstance(value, dict):
         raise AIReviewError("AI review must be a JSON object.")
@@ -156,10 +127,9 @@ def _validate_review(value: dict) -> dict:
 
 
 def review_signal_with_models(
-    result: dict, gemini_key: str = "", groq_key: str = "", claude_key: str = "",
+    result: dict, gemini_key: str = "", groq_key: str = "",
     gemini_model: str = "gemini-3.5-flash-lite",
     groq_model: str = "openai/gpt-oss-20b",
-    claude_model: str = "claude-sonnet-4-20250514",
 ) -> dict:
     reviews = {}
     for name, fn, key, model in (
@@ -174,27 +144,14 @@ def review_signal_with_models(
         except Exception as exc:
             reviews[name] = {"status": "unavailable", "message": str(exc)[:300]}
 
-    preliminary = {
-        name: {key: value for key, value in item.items()
-               if key in {"status", "verdict", "summary", "risk_flags"}}
-        for name, item in reviews.items()
-    }
-    if not claude_key:
-        reviews["Claude"] = {"status": "not_configured"}
-    else:
-        try:
-            reviews["Claude"] = review_with_claude(
-                result, claude_key, claude_model, prior_reviews=preliminary
-            )
-        except Exception as exc:
-            reviews["Claude"] = {"status": "unavailable", "message": str(exc)[:300]}
-
     usable = [item["verdict"] for item in reviews.values() if item.get("status") == "ok"]
-    consensus = usable[0] if len(usable) == 3 and len(set(usable)) == 1 else (
-        "unavailable" if not usable else "mixed_or_insufficient"
+    consensus = (
+        usable[0] if len(usable) == 2 and len(set(usable)) == 1
+        else "unavailable" if not usable
+        else "mixed_or_insufficient"
     )
     return {
         "reviews": reviews,
         "consensus": consensus,
-        "note": "AI reviews are commentary only. Claude critiques preliminary opinions, but no AI model can override the deterministic technical signal.",
+        "note": "Gemini and Groq reviews are optional commentary only. Neither model can override the deterministic technical signal.",
     }
