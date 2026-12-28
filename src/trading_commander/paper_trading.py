@@ -32,6 +32,19 @@ def new_paper_account(initial_balance: float = 1000.0) -> dict:
     }
 
 
+def normalize_payout_rate(value) -> float | None:
+    """Normalize a provider payout to a fraction; reject missing or implausible values."""
+    if isinstance(value, dict):
+        value = value.get("value")
+    try:
+        payout = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not 0 < payout <= 100:
+        return None
+    return payout / 100.0 if payout > 1 else payout
+
+
 def adaptive_risk_percent(account: dict) -> float:
     """Conservative sizing: 0.25%-1.0%; increases require 20 resolved trades."""
     balance = float(account["balance"])
@@ -123,10 +136,8 @@ def settle_due_trades(account: dict, symbol_prices: dict[str, dict]) -> int:
     return settled
 
 
-def open_paper_trades(account: dict, scan_results: list[dict], *, payout_rate: float = 0.80) -> int:
-    """Open at most one paper position per unique completed candle."""
-    if not 0 < payout_rate <= 1.0:
-        raise ValueError("Payout rate must be between 0 and 1.")
+def open_paper_trades(account: dict, scan_results: list[dict], *, payout_rate: float | None = None) -> int:
+    """Open at most one paper position per unique candle, using a verified payout quote."""
     status = risk_status(account)
     if status["paused"]:
         return 0
@@ -151,6 +162,13 @@ def open_paper_trades(account: dict, scan_results: list[dict], *, payout_rate: f
             continue
         if entry_price <= 0:
             continue
+        # Prefer the instrument-specific live payout; an explicit fallback is
+        # allowed only for controlled tests/backward-compatible callers.
+        effective_payout = normalize_payout_rate(row.get("payout_rate"))
+        if effective_payout is None and payout_rate is not None:
+            effective_payout = normalize_payout_rate(payout_rate)
+        if effective_payout is None:
+            continue
         # Reserve risk as a percentage of current virtual equity, never martingale.
         risk_pct = adaptive_risk_percent(account)
         stake = round(float(account["balance"]) * risk_pct / 100.0, 2)
@@ -159,7 +177,7 @@ def open_paper_trades(account: dict, scan_results: list[dict], *, payout_rate: f
         account["trades"].insert(0, {
             "id": str(uuid4()), "symbol": symbol, "decision": decision,
             "entry_price": entry_price, "entry_time": entry_time.isoformat(),
-            "stake": stake, "risk_percent": risk_pct, "payout_rate": payout_rate,
+            "stake": stake, "risk_percent": risk_pct, "payout_rate": effective_payout,
             "status": "OPEN", "outcome": "PENDING", "exit_price": None,
             "exit_time": "", "pnl": 0.0, "reason": str(row.get("reason", "")),
         })
