@@ -148,3 +148,29 @@ def test_scanner_counts_only_primary_request_when_non_quota_403_occurs(monkeypat
     result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"], secondary_api_key="secondary")
     assert result["requests_used"] == 1
     assert result["results"][0]["decision"] == "PLAN RESTRICTION"
+
+
+@pytest.mark.parametrize(
+    "detail,expected_decision,expected_code,retryable",
+    [
+        ("OTCFeed daily request or instrument limit reached (HTTP 429)", "QUOTA EXCEEDED", "QUOTA_EXHAUSTED", False),
+        ("Primary key quota exhausted; secondary key attempt failed: timeout", "QUOTA EXCEEDED", "QUOTA_EXHAUSTED", False),
+        ("OTCFeed rejected the API key (HTTP 401)", "AUTH ERROR", "AUTHENTICATION_FAILED", False),
+        ("OTCFeed denied request (HTTP 403). Endpoint unavailable on this plan.", "PLAN RESTRICTION", "PLAN_RESTRICTED", False),
+        ("OTCFeed connection timeout", "PROVIDER UNAVAILABLE", "PROVIDER_UNAVAILABLE", True),
+        ("OTCFeed returned malformed candle", "INVALID DATA", "INVALID_MARKET_DATA", False),
+        ("Unexpected provider response", "NO DATA", "UNKNOWN_PROVIDER_ERROR", False),
+    ],
+)
+def test_scanner_emits_stable_provider_error_taxonomy(
+    monkeypatch, detail, expected_decision, expected_code, retryable
+):
+    def fail(*args, **kwargs):
+        raise RuntimeError(detail)
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", fail)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"], secondary_api_key="secondary")
+    row = result["results"][0]
+    assert row["decision"] == expected_decision
+    assert row["error_code"] == expected_code
+    assert row["error_category"] == expected_decision
+    assert row["retryable_on_later_cycle"] is retryable
