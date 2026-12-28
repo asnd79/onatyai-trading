@@ -51,7 +51,7 @@ def test_scanner_ranks_fresher_valid_signals_first(monkeypatch):
     assert result["results"][0]["symbol"] == "po.EURUSD_otc"
 
 def test_scanner_counts_no_trade_reasons_and_missing_data(monkeypatch):
-    def fake_analyze(key, symbol):
+    def fake_analyze(key, symbol, **kwargs):
         if symbol.endswith("EURUSD_otc"):
             return {"decision": "NO TRADE", "reason": "Volatility filter blocked", "snapshot": {"price": 1.0, "observed_at": "2026-12-27T00:00:00+00:00"}, "features": {"feed_age_seconds": 5}}
         raise RuntimeError("provider timeout")
