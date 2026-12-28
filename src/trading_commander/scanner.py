@@ -8,7 +8,7 @@ from trading_commander.free_engine import analyze_otcfeed_mode
 MAX_SCAN_SYMBOLS = 5
 
 
-def scan_otc_symbols(api_key: str, symbols: list[str]) -> dict:
+def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standard") -> dict:
     """Analyze at most five unique Pocket Option OTC symbols, once each.
 
     This deliberately does not poll, retry, or place trades. Each attempted
@@ -27,7 +27,7 @@ def scan_otc_symbols(api_key: str, symbols: list[str]) -> dict:
             results.append({"symbol": symbol, "decision": "BLOCKED", "reason": "Only Pocket Option OTC symbols are accepted."})
             continue
         try:
-            analysis = analyze_otcfeed_mode(api_key, symbol)
+            analysis = analyze_otcfeed_mode(api_key, symbol, entry_mode=entry_mode)
             results.append({
                 "symbol": symbol,
                 "decision": analysis["decision"],
