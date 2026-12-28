@@ -10,7 +10,7 @@ from trading_commander.free_engine import analyze_otcfeed_mode
 from trading_commander.otcfeed import get_pocket_option_catalogue, test_otcfeed_api_key
 from trading_commander.scanner import scan_otc_symbols, next_scan_symbol
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
-from trading_commander.paper_trading import new_paper_account, account_summary, open_paper_trades, settle_due_trades
+from trading_commander.paper_trading import new_paper_account, account_summary, open_paper_trades, settle_due_trades, normalize_payout_rate
 from trading_commander.performance import performance_summary
 
 PAPER_DAILY_REQUEST_BUDGET = 30  # Reserve 20 of the provider's 50 daily requests for manual use.
@@ -77,6 +77,23 @@ else:
         selected_label = st.selectbox("Select an open Pocket Option OTC instrument", list(labels.keys()))
         symbol = labels[selected_label]
         st.caption(f"{len(catalogue)} Pocket Option OTC instruments listed. The free API allows candle access to 5 different pairs per UTC day.")
+        payout_rows = []
+        for item in catalogue:
+            rate = normalize_payout_rate(item.get("payout"))
+            payout_rows.append({
+                "Pair": item["symbol"],
+                "Payout": f"{rate * 100:.0f}%" if rate is not None else "Unavailable",
+                "At least 92%": "Yes" if rate is not None and rate >= 0.92 else ("No" if rate is not None else "Unknown"),
+                "Status": item.get("status", "unknown"),
+            })
+        with st.expander("OTC payout table • live catalogue", expanded=False):
+            st.caption("Payouts are supplied by OTCFeed's public catalogue; they may change and are not guaranteed execution returns.")
+            st.dataframe(payout_rows, use_container_width=True, hide_index=True)
+            valid_rates = [normalize_payout_rate(item.get("payout")) for item in catalogue]
+            valid_rates = [rate for rate in valid_rates if rate is not None]
+            if valid_rates:
+                st.metric("Pairs currently listed at 92% or higher", f"{sum(rate >= 0.92 for rate in valid_rates)} / {len(valid_rates)}")
+
     except Exception as exc:
         st.error(f"Could not load Pocket Option OTC instruments: {exc}")
 
