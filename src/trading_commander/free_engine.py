@@ -83,12 +83,20 @@ def analyze_otcharts_mode(api_key: str, symbol: str, timeframe: int = 60) -> dic
 
 
 def _quota_exhausted(error: Exception) -> bool:
+    """Recognize explicit provider quota responses without retrying generic 403 errors."""
     message = str(error).lower()
-    return "http 429" in message or "daily request or instrument limit reached" in message or "quota exceeded" in message
+    return any(marker in message for marker in (
+        "http 429",
+        "daily request or instrument limit reached",
+        "quota exceeded",
+        "charts a day",
+        "today you opened",
+        "daily chart limit",
+    ))
 
 
 def analyze_otcfeed_mode(api_key: str, symbol: str, entry_mode: str = "standard", secondary_api_key: str = "") -> dict:
-    """Fail over once only when the primary provider key returns HTTP 429."""
+    """Fail over once only when the primary key returns an explicit quota/rate-limit response."""
     try:
         snapshot, features = build_otcfeed_snapshot(api_key, symbol, "1m")
         result = _evaluate(snapshot, features, entry_mode=entry_mode)
@@ -101,12 +109,12 @@ def analyze_otcfeed_mode(api_key: str, symbol: str, entry_mode: str = "standard"
             snapshot, features = build_otcfeed_snapshot(secondary_api_key, symbol, "1m")
         except FreeFeedError as secondary_error:
             raise FreeFeedError(
-                f"Primary key quota exhausted (HTTP 429); secondary key attempt failed: {secondary_error}"
+                f"Primary key quota exhausted; secondary key attempt failed: {secondary_error}"
             ) from secondary_error
         result = _evaluate(snapshot, features, entry_mode=entry_mode)
         result.update({
             "data_source_key": "secondary",
             "provider_requests": 2,
-            "failover_reason": "Primary OTCFeed key reached its request/rate limit (HTTP 429).",
+            "failover_reason": "Primary OTCFeed key reached its request/rate limit.",
         })
         return result
