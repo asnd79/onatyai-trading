@@ -56,6 +56,7 @@ with st.sidebar:
     st.subheader("AI reviewers")
     st.write(f"Gemini: {'Connected key found' if gemini_key else 'Not configured'}")
     st.write(f"Groq: {'Connected key found' if groq_key else 'Not configured'}")
+    st.write(f"Claude: {'API key found' if claude_key else 'Not configured'}")
     st.caption("AI reviews are optional commentary and cannot override the technical engine.")
 
 catalogue = []
