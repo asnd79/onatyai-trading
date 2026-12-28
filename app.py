@@ -51,7 +51,7 @@ with st.sidebar:
 
     st.caption("Data source: OTCFeed Pocket Option OTC")
     st.caption("Analysis timeframe: completed 1-minute candles")
-    st.caption("Free tier: 5 different pairs/day, 50 requests/day, no live stream")
+    st.caption("Primary key first • secondary key failover on HTTP 429 only • provider-wide limits may still apply")
     st.caption("Paper trading: automatic virtual only • Broker orders: disabled")
     st.divider()
     st.subheader("AI reviewers")
@@ -80,8 +80,8 @@ else:
 
 st.subheader("Secondary OTCFeed key diagnostic")
 st.caption(
-    "One manual, read-only request to verify OTCFEED_API_KEY_2. This diagnostic can switch to the secondary key only after a primary HTTP 429 "
-    "traffic, rotate quotas, or use the secondary key for AUTO."
+    "The secondary key is used automatically for market data only after the primary key returns HTTP 429. "
+    "This button separately checks the secondary key with one read-only request."
 )
 if otcfeed_key_2:
     diagnostic_symbol = symbol or (catalogue[0]["symbol"] if catalogue else None)
