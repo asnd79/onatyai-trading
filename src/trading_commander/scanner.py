@@ -69,7 +69,7 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
         "results": ranked, "requested": len(unique_symbols), "requests_used": requests_used,
         "signals": sum(row["decision"] in {"CALL", "PUT"} for row in results),
         "no_trade_reasons": [{"reason": reason, "count": count} for reason, count in no_trade.most_common()],
-        "blocked_or_missing": sum(row["decision"] in {"BLOCKED", "NO DATA", "QUOTA EXCEEDED", "PLAN RESTRICTION", "AUTH ERROR"} for row in results),
+        "blocked_or_missing": sum(issues.values()),
         "issue_counts": dict(issues), "quota_blocked": issues.get("QUOTA EXCEEDED", 0) > 0,
         "note": "Secondary key is attempted once only after primary HTTP 429; other errors never trigger failover. Research only.",
     }
