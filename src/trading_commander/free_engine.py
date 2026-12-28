@@ -97,7 +97,12 @@ def analyze_otcfeed_mode(api_key: str, symbol: str, entry_mode: str = "standard"
     except FreeFeedError as primary_error:
         if not secondary_api_key or not _quota_exhausted(primary_error):
             raise
-        snapshot, features = build_otcfeed_snapshot(secondary_api_key, symbol, "1m")
+        try:
+            snapshot, features = build_otcfeed_snapshot(secondary_api_key, symbol, "1m")
+        except FreeFeedError as secondary_error:
+            raise FreeFeedError(
+                f"Primary key quota exhausted (HTTP 429); secondary key attempt failed: {secondary_error}"
+            ) from secondary_error
         result = _evaluate(snapshot, features, entry_mode=entry_mode)
         result.update({
             "data_source_key": "secondary",
