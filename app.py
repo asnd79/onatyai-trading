@@ -151,7 +151,7 @@ if catalogue and otcfeed_key:
         try:
             selected_symbols = [scan_labels[label] for label in scan_selection]
             with st.spinner("Scanning selected OTC pairs once..."):
-                scan_result = scan_otc_symbols(otcfeed_key, selected_symbols, secondary_api_key=otcfeed_key_2)
+                scan_result = scan_otc_symbols(otcfeed_key, selected_symbols, secondary_api_key=otcfeed_key_2, payout_by_symbol={item["symbol"]: item.get("payout") for item in catalogue})
             st.session_state["v2_scan_result"] = scan_result
             for row in scan_result["results"]:
                 if row["decision"] in {"CALL", "PUT"}:
@@ -225,7 +225,7 @@ else:
     pf = f'{performance["profit_factor"]:.3f}' if performance["profit_factor"] is not None else "unavailable (no recorded losses)"
     st.caption(f'Closed: {performance["closed"]} • W/L/T: {performance["wins"]}/{performance["losses"]}/{performance["ties"]} • '
                f'Expectancy/trade: USD {performance["expectancy_per_trade"]:.3f} • Profit factor: {pf}')
-    st.caption("Break-even estimate uses the simulator payout setting (currently 80%), not a live Pocket Option payout quote.")
+    st.caption("Break-even estimates use the payout stored on each trade from OTCFeed when available; trades without a valid payout quote are not opened.")
     st.warning(performance["reliability"])
     if performance["by_symbol"]:
         st.markdown("**Performance by OTC pair**")
@@ -252,7 +252,7 @@ st.caption(
 )
 st.info(
     "Protection: maximum 3 open virtual trades, 3% daily loss stop, pause after 3 consecutive losses, "
-    "and 0.25%-1.00% adaptive stake sizing. No martingale. Assumed payout is 80% unless configured in code."
+    "and 0.25%-1.00% adaptive stake sizing. No martingale. Trades are blocked when OTCFeed does not provide a valid instrument-specific payout."
 )
 paper_col1, paper_col2, paper_col3 = st.columns(3)
 if paper_col1.button("Start automatic paper trading", disabled=not bool(otcfeed_key and catalogue and st.session_state.get("v2_scan_selection"))):
@@ -320,7 +320,7 @@ def _paper_automation_cycle():
         mode = st.session_state.get("entry_mode_choice", "Standard (original)")
         mode_value = "relaxed_test" if str(mode).startswith("Relaxed") else "standard"
         with st.spinner("Paper trading: scanning completed OTC candles..."):
-            result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2)
+            result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2, payout_by_symbol={item["symbol"]: item.get("payout") for item in catalogue})
         st.session_state.paper_api_calls += result.get("requests_used", result["requested"])
         has_provider_error = result.get("quota_blocked") or result.get("blocked_or_missing", 0) > 0
         if has_provider_error:
@@ -332,7 +332,7 @@ def _paper_automation_cycle():
         }
         settled = settle_due_trades(account, price_map)
         # A partial/failed scan may settle positions with valid fresh quotes, but must never open new ones.
-        opened = 0 if has_provider_error else open_paper_trades(account, result["results"], payout_rate=0.80)
+        opened = 0 if has_provider_error else open_paper_trades(account, result["results"])
         account["last_cycle_at"] = datetime.now(timezone.utc).isoformat()
         st.session_state.paper_last_cycle = {
             "opened": opened, "settled": settled, "requested": result["requested"],

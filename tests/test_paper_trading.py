@@ -16,7 +16,7 @@ def test_opens_only_unique_valid_signal_and_caps_open_positions():
     account = new_paper_account()
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     rows = [
-        {"symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1, "observed_at": now.isoformat()},
+        {"symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1, "observed_at": now.isoformat(), "payout_rate": 0.92},
         {"symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1, "observed_at": now.isoformat()},
         {"symbol": "EUR/USD", "decision": "PUT", "price": 1.2, "observed_at": now.isoformat()},
         {"symbol": "po.GBPUSD_otc", "decision": "NO TRADE", "price": 1.3, "observed_at": now.isoformat()},
@@ -56,7 +56,7 @@ def test_account_summary_excludes_open_trades_from_win_rate():
     now = datetime.now(timezone.utc)
     open_paper_trades(account, [{
         "symbol": "po.EURUSD_otc", "decision": "PUT", "price": 1.1,
-        "observed_at": now.isoformat(),
+        "observed_at": now.isoformat(), "payout_rate": 0.92,
     }])
     summary = account_summary(account)
     assert summary["open"] == 1
@@ -79,6 +79,6 @@ def test_adaptive_risk_does_not_use_open_trade_as_resolved_performance():
     now = datetime.now(timezone.utc)
     open_paper_trades(account, [{
         "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
-        "observed_at": now.isoformat(),
+        "observed_at": now.isoformat(), "payout_rate": 0.92,
     }])
     assert adaptive_risk_percent(account) == 1.0

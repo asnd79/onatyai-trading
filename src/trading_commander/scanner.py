@@ -9,7 +9,7 @@ def _quota_error(detail: str) -> bool:
     lowered = detail.lower()
     return ("http 429" in lowered or "daily request or instrument limit reached" in lowered or "quota exceeded" in lowered or "charts a day" in lowered or "today you opened" in lowered)
 
-def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standard", secondary_api_key: str = "") -> dict:
+def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standard", secondary_api_key: str = "", payout_by_symbol: dict | None = None) -> dict:
     """Scan at most five OTC symbols; secondary key is attempted once after primary HTTP 429."""
     if not api_key or not api_key.strip():
         raise ValueError("OTCFeed API key is missing.")
@@ -30,6 +30,7 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
                 "symbol": symbol, "decision": analysis["decision"], "reason": analysis["reason"],
                 "price": analysis["snapshot"]["price"], "observed_at": analysis["snapshot"]["observed_at"],
                 "feed_age_seconds": analysis["features"]["feed_age_seconds"], "features": analysis["features"],
+                "payout_rate": (payout_by_symbol or {}).get(symbol) or analysis["features"].get("payout"),
                 "data_source_key": analysis.get("data_source_key", "primary"),
                 "provider_requests": analysis.get("provider_requests", 1),
             })
