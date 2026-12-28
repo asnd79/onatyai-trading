@@ -1,6 +1,7 @@
 from trading_commander.free_market_data import build_free_snapshot
 from trading_commander.otcharts_feed import build_otcharts_snapshot
 from trading_commander.otcfeed import build_otcfeed_snapshot
+from trading_commander.free_market_data import FreeFeedError
 
 
 def _evaluate(snapshot, features: dict, entry_mode: str = "standard") -> dict:
@@ -81,6 +82,31 @@ def analyze_otcharts_mode(api_key: str, symbol: str, timeframe: int = 60) -> dic
     return _evaluate(snapshot, features)
 
 
-def analyze_otcfeed_mode(api_key: str, symbol: str, entry_mode: str = "standard") -> dict:
-    snapshot, features = build_otcfeed_snapshot(api_key, symbol, "1m")
-    return _evaluate(snapshot, features, entry_mode=entry_mode)
+def _quota_exhausted(error: Exception) -> bool:
+    message = str(error).lower()
+    return "http 429" in message or "daily request or instrument limit reached" in message or "quota exceeded" in message
+
+
+def analyze_otcfeed_mode(api_key: str, symbol: str, entry_mode: str = "standard", secondary_api_key: str = "") -> dict:
+    """Fail over once only when the primary provider key returns HTTP 429."""
+    try:
+        snapshot, features = build_otcfeed_snapshot(api_key, symbol, "1m")
+        result = _evaluate(snapshot, features, entry_mode=entry_mode)
+        result.update({"data_source_key": "primary", "provider_requests": 1})
+        return result
+    except FreeFeedError as primary_error:
+        if not secondary_api_key or not _quota_exhausted(primary_error):
+            raise
+        try:
+            snapshot, features = build_otcfeed_snapshot(secondary_api_key, symbol, "1m")
+        except FreeFeedError as secondary_error:
+            raise FreeFeedError(
+                f"Primary key quota exhausted (HTTP 429); secondary key attempt failed: {secondary_error}"
+            ) from secondary_error
+        result = _evaluate(snapshot, features, entry_mode=entry_mode)
+        result.update({
+            "data_source_key": "secondary",
+            "provider_requests": 2,
+            "failover_reason": "Primary OTCFeed key reached its request/rate limit (HTTP 429).",
+        })
+        return result

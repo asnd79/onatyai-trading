@@ -71,3 +71,65 @@ def test_snapshot_rejects_non_pocket_option_symbols():
 def test_snapshot_requires_api_key():
     with pytest.raises(FreeFeedError, match="API key is missing"):
         feed.build_otcfeed_snapshot("", "po.EURUSD_otc")
+
+
+
+def test_secondary_key_diagnostic_uses_single_read_only_candle_request(monkeypatch):
+    calls = []
+    def fake_get_json(path, api_key="", params=None):
+        calls.append((path, api_key, params))
+        return {"ok": True, "candles": [
+            {"time": 1798416000, "open": 1.1, "high": 1.2, "low": 1.0, "close": 1.15, "complete": True}
+        ]}
+    monkeypatch.setattr(feed, "_get_json", fake_get_json)
+    result = feed.test_otcfeed_api_key("secondary-test-key", "po.EURUSD_otc")
+    assert result["authenticated"] is True
+    assert result["completed_candles"] == 1
+    assert calls == [("/v1/candles", "secondary-test-key", {"symbol": "po.EURUSD_otc", "tf": "1m", "limit": 30})]
+
+
+def test_secondary_key_diagnostic_rejects_missing_key():
+    with pytest.raises(FreeFeedError, match="Secondary OTCFeed API key is missing"):
+        feed.test_otcfeed_api_key("", "po.EURUSD_otc")
+
+
+def test_secondary_key_diagnostic_rejects_non_pocket_option_symbol():
+    with pytest.raises(FreeFeedError, match="Only Pocket Option OTC"):
+        feed.test_otcfeed_api_key("secondary-test-key", "EURUSD_otc")
+
+
+def test_quota_failover_uses_secondary_only_after_http_429(monkeypatch):
+    calls = []
+    def fake_snapshot(key, symbol, timeframe):
+        calls.append(key)
+        if key == "primary":
+            raise FreeFeedError("OTCFeed daily request or instrument limit reached (HTTP 429).")
+        return _snapshot_and_features_for_failover()
+    monkeypatch.setattr("trading_commander.free_engine.build_otcfeed_snapshot", fake_snapshot)
+    from trading_commander.free_engine import analyze_otcfeed_mode
+    result = analyze_otcfeed_mode("primary", "po.EURUSD_otc", secondary_api_key="secondary")
+    assert calls == ["primary", "secondary"]
+    assert result["data_source_key"] == "secondary"
+    assert result["provider_requests"] == 2
+
+
+def test_quota_failover_does_not_run_for_http_403(monkeypatch):
+    calls = []
+    def fake_snapshot(key, symbol, timeframe):
+        calls.append(key)
+        raise FreeFeedError("OTCFeed denied this request (HTTP 403).")
+    monkeypatch.setattr("trading_commander.free_engine.build_otcfeed_snapshot", fake_snapshot)
+    from trading_commander.free_engine import analyze_otcfeed_mode
+    with pytest.raises(FreeFeedError, match="HTTP 403"):
+        analyze_otcfeed_mode("primary", "po.EURUSD_otc", secondary_api_key="secondary")
+    assert calls == ["primary"]
+
+
+def _snapshot_and_features_for_failover():
+    from datetime import datetime, timezone
+    from trading_commander.schemas import MarketSnapshot
+    snap = MarketSnapshot(snapshot_id="failover-test", symbol="po.EURUSD_otc", asset_class="other",
+        price=1.1, source="test", observed_at=datetime.now(timezone.utc), verified=True, is_otc=True)
+    features = {"sma_5":1.2,"sma_20":1.1,"change_5m_pct":0.1,"rsi_14":60,
+        "change_1m_pct":0.1,"range_14_pct":0.2,"feed_age_seconds":0}
+    return snap, features

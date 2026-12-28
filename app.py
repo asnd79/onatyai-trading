@@ -7,7 +7,7 @@ import streamlit as st
 
 from trading_commander.ai_review import review_signal_with_models
 from trading_commander.free_engine import analyze_otcfeed_mode
-from trading_commander.otcfeed import get_pocket_option_catalogue
+from trading_commander.otcfeed import get_pocket_option_catalogue, test_otcfeed_api_key
 from trading_commander.scanner import scan_otc_symbols
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
 from trading_commander.paper_trading import new_paper_account, account_summary, open_paper_trades, settle_due_trades
@@ -43,6 +43,7 @@ def load_otc_catalogue():
 with st.sidebar:
     st.header("Pocket Option OTC")
     otcfeed_key = secret("OTCFEED_API_KEY")
+    otcfeed_key_2 = secret("OTCFEED_API_KEY_2")
     gemini_key = secret("GEMINI_API_KEY", "GOOGLE_API_KEY")
     groq_key = secret("GROQ_API_KEY")
     gemini_model = secret("GEMINI_MODEL") or "gemini-3.5-flash-lite"
@@ -50,7 +51,7 @@ with st.sidebar:
 
     st.caption("Data source: OTCFeed Pocket Option OTC")
     st.caption("Analysis timeframe: completed 1-minute candles")
-    st.caption("Free tier: 5 different pairs/day, 50 requests/day, no live stream")
+    st.caption("Primary key first • secondary key failover on HTTP 429 only • provider-wide limits may still apply")
     st.caption("Paper trading: automatic virtual only • Broker orders: disabled")
     st.divider()
     st.subheader("AI reviewers")
@@ -76,6 +77,27 @@ else:
         st.caption(f"{len(catalogue)} Pocket Option OTC instruments listed. The free API allows candle access to 5 different pairs per UTC day.")
     except Exception as exc:
         st.error(f"Could not load Pocket Option OTC instruments: {exc}")
+
+st.subheader("Secondary OTCFeed key diagnostic")
+st.caption(
+    "The secondary key is used automatically for market data only after the primary key returns HTTP 429. "
+    "This button separately checks the secondary key with one read-only request."
+)
+if otcfeed_key_2:
+    diagnostic_symbol = symbol or (catalogue[0]["symbol"] if catalogue else None)
+    if st.button("Test secondary OTCFeed key (1 request)", disabled=not bool(diagnostic_symbol)):
+        try:
+            with st.spinner("Testing the secondary key with one Pocket Option OTC candle request..."):
+                diagnostic = test_otcfeed_api_key(otcfeed_key_2, diagnostic_symbol)
+            st.success(
+                f"Secondary key authenticated • {diagnostic['symbol']} • "
+                f"{diagnostic['completed_candles']} completed candles returned."
+            )
+            st.caption(f"Latest completed candle: {diagnostic['latest_completed_utc']} UTC")
+        except Exception as exc:
+            st.error(f"Secondary key test failed: {exc}")
+else:
+    st.info("Secondary key not detected. Add OTCFEED_API_KEY_2 in Streamlit Secrets to enable the one-request test.")
 
 st.subheader("Market analysis")
 st.write(
@@ -123,7 +145,7 @@ if catalogue and otcfeed_key:
         try:
             selected_symbols = [scan_labels[label] for label in scan_selection]
             with st.spinner("Scanning selected OTC pairs once..."):
-                scan_result = scan_otc_symbols(otcfeed_key, selected_symbols)
+                scan_result = scan_otc_symbols(otcfeed_key, selected_symbols, secondary_api_key=otcfeed_key_2)
             st.session_state["v2_scan_result"] = scan_result
             for row in scan_result["results"]:
                 if row["decision"] in {"CALL", "PUT"}:
@@ -280,8 +302,8 @@ def _paper_automation_cycle():
         mode = st.session_state.get("entry_mode_choice", "Standard (original)")
         mode_value = "relaxed_test" if str(mode).startswith("Relaxed") else "standard"
         with st.spinner("Paper trading: scanning completed OTC candles..."):
-            result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value)
-        st.session_state.paper_api_calls += result["requested"]
+            result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2)
+        st.session_state.paper_api_calls += result.get("requests_used", result["requested"])
         has_provider_error = result.get("quota_blocked") or result.get("blocked_or_missing", 0) > 0
         if has_provider_error:
             st.session_state.paper_auto_enabled = False
@@ -341,7 +363,7 @@ st.info(
 if st.button("Analyze selected Pocket Option OTC asset", type="primary", disabled=not bool(symbol)):
     try:
         with st.spinner("Fetching OTC candles and validating data..."):
-            result = analyze_otcfeed_mode(otcfeed_key, symbol, entry_mode=selected_entry_mode)
+            result = analyze_otcfeed_mode(otcfeed_key, symbol, entry_mode=selected_entry_mode, secondary_api_key=otcfeed_key_2)
         # AI reviews are useful only after the deterministic engine emits a
         # quality-filtered CALL/PUT. Skip all paid/limited AI calls on NO TRADE.
         if result["decision"] in {"CALL", "PUT"}:

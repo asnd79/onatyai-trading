@@ -5,7 +5,7 @@ import trading_commander.scanner as scanner
 
 def test_scanner_deduplicates_symbols_and_uses_shared_engine(monkeypatch):
     calls = []
-    def fake_analyze(key, symbol):
+    def fake_analyze(key, symbol, **kwargs):
         calls.append(symbol)
         return {
             "decision": "CALL",
@@ -39,7 +39,7 @@ def test_scanner_blocks_non_pocket_option_symbol_without_provider_call(monkeypat
     assert result["results"][0]["decision"] == "BLOCKED"
 
 def test_scanner_ranks_fresher_valid_signals_first(monkeypatch):
-    def fake_analyze(key, symbol):
+    def fake_analyze(key, symbol, **kwargs):
         age = 8 if symbol.endswith("EURUSD_otc") else 40
         return {
             "decision": "CALL", "reason": "test",
@@ -51,7 +51,7 @@ def test_scanner_ranks_fresher_valid_signals_first(monkeypatch):
     assert result["results"][0]["symbol"] == "po.EURUSD_otc"
 
 def test_scanner_counts_no_trade_reasons_and_missing_data(monkeypatch):
-    def fake_analyze(key, symbol):
+    def fake_analyze(key, symbol, **kwargs):
         if symbol.endswith("EURUSD_otc"):
             return {"decision": "NO TRADE", "reason": "Volatility filter blocked", "snapshot": {"price": 1.0, "observed_at": "2026-12-27T00:00:00+00:00"}, "features": {"feed_age_seconds": 5}}
         raise RuntimeError("provider timeout")
@@ -62,7 +62,7 @@ def test_scanner_counts_no_trade_reasons_and_missing_data(monkeypatch):
 
 
 def test_scanner_classifies_otcfeed_daily_chart_limit_separately(monkeypatch):
-    def denied(*args):
+    def denied(*args, **kwargs):
         raise RuntimeError("OTCFeed denied request (HTTP 403). Free plan: 5 charts a day. Today you opened 5.")
     monkeypatch.setattr(scanner, "analyze_otcfeed_mode", denied)
     result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"])
@@ -83,7 +83,7 @@ def test_scanner_classifies_non_quota_403_as_plan_restriction(monkeypatch):
 
 def test_scanner_passes_relaxed_profile_to_shared_engine(monkeypatch):
     calls = []
-    def fake_analyze(key, symbol, entry_mode="standard"):
+    def fake_analyze(key, symbol, entry_mode="standard", **kwargs):
         calls.append(entry_mode)
         return {
             "decision": "NO TRADE", "reason": "test",
