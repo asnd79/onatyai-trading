@@ -39,7 +39,7 @@ def test_scanner_blocks_non_pocket_option_symbol_without_provider_call(monkeypat
     assert result["results"][0]["decision"] == "BLOCKED"
 
 def test_scanner_ranks_fresher_valid_signals_first(monkeypatch):
-    def fake_analyze(key, symbol):
+    def fake_analyze(key, symbol, **kwargs):
         age = 8 if symbol.endswith("EURUSD_otc") else 40
         return {
             "decision": "CALL", "reason": "test",
@@ -83,7 +83,7 @@ def test_scanner_classifies_non_quota_403_as_plan_restriction(monkeypatch):
 
 def test_scanner_passes_relaxed_profile_to_shared_engine(monkeypatch):
     calls = []
-    def fake_analyze(key, symbol, entry_mode="standard"):
+    def fake_analyze(key, symbol, entry_mode="standard", **kwargs):
         calls.append(entry_mode)
         return {
             "decision": "NO TRADE", "reason": "test",
