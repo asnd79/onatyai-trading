@@ -10,6 +10,7 @@ from trading_commander.free_engine import analyze_otcfeed_mode
 from trading_commander.otcfeed import get_pocket_option_catalogue
 from trading_commander.scanner import scan_otc_symbols
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
+from trading_commander.performance import wilson_interval
 
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
 st.title("AI Trading Commander")
@@ -210,6 +211,35 @@ m2.metric("Wins / losses", str(metrics["wins"]) + " / " + str(metrics["losses"])
 m3.metric("Pending", metrics["pending"])
 m4.metric("Verified win rate", "Not enough results" if metrics["win_rate"] is None else str(round(metrics["win_rate"], 1)) + "%")
 st.caption("Win rate uses only manually confirmed WIN/LOSS results; ties, pending and unverified results are excluded.")
+
+# Show uncertainty, not just a headline percentage. Wilson intervals remain wide
+# for small samples and prevent a handful of wins from looking conclusive.
+ci = wilson_interval(metrics["wins"], metrics["losses"])
+if ci is None:
+    st.info("No statistically evaluable results yet. Record verified Demo outcomes first.")
+else:
+    st.metric("95% confidence interval (Wilson)", f"{ci[0]:.1f}% – {ci[1]:.1f}%")
+    if metrics["decided"] < 30:
+        st.warning(f"Small sample: {metrics['decided']} verified wins/losses. The percentage is preliminary; collect at least 30 outcomes before drawing an initial conclusion, and preferably several hundred.")
+    else:
+        st.caption("The interval describes sampling uncertainty only; it does not guarantee future performance or correct for changing OTC market conditions.")
+
+# Pair-level reporting prevents a strong pair from hiding weak results elsewhere.
+pair_rows = []
+for pair in sorted({item["symbol"] for item in journal}):
+    pair_signals = [item for item in journal if item["symbol"] == pair]
+    pair_wins = sum(item["outcome"] == "WIN" for item in pair_signals)
+    pair_losses = sum(item["outcome"] == "LOSS" for item in pair_signals)
+    pair_ci = wilson_interval(pair_wins, pair_losses)
+    pair_n = pair_wins + pair_losses
+    pair_rows.append({
+        "Pair": pair, "Verified": pair_n, "Wins": pair_wins, "Losses": pair_losses,
+        "Win rate": f"{pair_wins / pair_n * 100:.1f}%" if pair_n else "—",
+        "95% interval": f"{pair_ci[0]:.1f}%–{pair_ci[1]:.1f}%" if pair_ci else "—",
+    })
+if pair_rows:
+    st.markdown("**Performance by OTC pair**")
+    st.dataframe(pair_rows, use_container_width=True, hide_index=True)
 if journal:
     journal_options = {item["symbol"] + " | " + item["decision"] + " | " + item["recorded_at"][:19] + " | " + item["id"][:8]: item["id"] for item in journal}
     chosen_label = st.selectbox("Select a signal to record its Demo outcome", list(journal_options.keys()))
