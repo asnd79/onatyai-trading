@@ -56,7 +56,7 @@ with st.sidebar:
     st.subheader("AI reviewers")
     st.write(f"Gemini: {'Connected key found' if gemini_key else 'Not configured'}")
     st.write(f"Groq: {'Connected key found' if groq_key else 'Not configured'}")
-    st.write(f"Claude: {'API key found' if claude_key else 'Not configured'}")
+    st.write(f"Claude: {'API key detected (connection not yet verified)' if claude_key else 'Not configured'}")
     st.caption("AI reviews are optional commentary and cannot override the technical engine.")
 
 catalogue = []
@@ -278,6 +278,8 @@ if st.session_state.pocket_history:
                         st.write(f"- {flag}")
             elif outcome.get("status") == "unavailable":
                 st.warning(outcome.get("message", "Review unavailable."))
+            elif outcome.get("status") == "skipped":
+                st.info(outcome.get("message", "Review skipped by the application."))
             else:
                 st.caption("No API key configured; this reviewer was skipped.")
     st.caption(review.get("note", "AI reviews are optional."))
