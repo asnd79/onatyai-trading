@@ -7,7 +7,7 @@ import streamlit as st
 
 from trading_commander.ai_review import review_signal_with_models
 from trading_commander.free_engine import analyze_otcfeed_mode
-from trading_commander.otcfeed import get_pocket_option_catalogue
+from trading_commander.otcfeed import get_pocket_option_catalogue, test_otcfeed_api_key
 from trading_commander.scanner import scan_otc_symbols
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
 from trading_commander.paper_trading import new_paper_account, account_summary, open_paper_trades, settle_due_trades
@@ -43,6 +43,7 @@ def load_otc_catalogue():
 with st.sidebar:
     st.header("Pocket Option OTC")
     otcfeed_key = secret("OTCFEED_API_KEY")
+    otcfeed_key_2 = secret("OTCFEED_API_KEY_2")
     gemini_key = secret("GEMINI_API_KEY", "GOOGLE_API_KEY")
     groq_key = secret("GROQ_API_KEY")
     gemini_model = secret("GEMINI_MODEL") or "gemini-3.5-flash-lite"
@@ -76,6 +77,27 @@ else:
         st.caption(f"{len(catalogue)} Pocket Option OTC instruments listed. The free API allows candle access to 5 different pairs per UTC day.")
     except Exception as exc:
         st.error(f"Could not load Pocket Option OTC instruments: {exc}")
+
+st.subheader("Secondary OTCFeed key diagnostic")
+st.caption(
+    "One manual, read-only request to verify OTCFEED_API_KEY_2. This diagnostic does not switch trading "
+    "traffic, rotate quotas, or use the secondary key for AUTO."
+)
+if otcfeed_key_2:
+    diagnostic_symbol = symbol or (catalogue[0]["symbol"] if catalogue else None)
+    if st.button("Test secondary OTCFeed key (1 request)", disabled=not bool(diagnostic_symbol)):
+        try:
+            with st.spinner("Testing the secondary key with one Pocket Option OTC candle request..."):
+                diagnostic = test_otcfeed_api_key(otcfeed_key_2, diagnostic_symbol)
+            st.success(
+                f"Secondary key authenticated • {diagnostic['symbol']} • "
+                f"{diagnostic['completed_candles']} completed candles returned."
+            )
+            st.caption(f"Latest completed candle: {diagnostic['latest_completed_utc']} UTC")
+        except Exception as exc:
+            st.error(f"Secondary key test failed: {exc}")
+else:
+    st.info("Secondary key not detected. Add OTCFEED_API_KEY_2 in Streamlit Secrets to enable the one-request test.")
 
 st.subheader("Market analysis")
 st.write(
