@@ -7,7 +7,7 @@ MAX_SCAN_SYMBOLS = 5
 
 def _quota_error(detail: str) -> bool:
     lowered = detail.lower()
-    return ("http 429" in lowered or "daily request or instrument limit reached" in lowered or "quota exceeded" in lowered or "charts a day" in lowered or "today you opened" in lowered)
+    return ("http 429" in lowered or "daily request or instrument limit reached" in lowered or "quota exceeded" in lowered or "quota exhausted" in lowered or "charts a day" in lowered or "today you opened" in lowered)
 
 def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standard", secondary_api_key: str = "", payout_by_symbol: dict | None = None) -> dict:
     """Scan at most five OTC symbols; secondary key is attempted once after primary HTTP 429."""
