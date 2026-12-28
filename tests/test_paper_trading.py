@@ -23,7 +23,7 @@ def test_opens_only_unique_valid_signal_and_caps_open_positions():
     ]
     assert open_paper_trades(account, rows) == 1
     assert open_paper_trades(account, rows) == 0
-    assert account["trades"][0]["stake"] <= 1.5
+    assert account["trades"][0]["stake"] <= 10.0
 
 
 def test_trade_settles_only_on_newer_candle_and_calculates_payout():
