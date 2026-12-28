@@ -30,7 +30,7 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
                 "symbol": symbol, "decision": analysis["decision"], "reason": analysis["reason"],
                 "price": analysis["snapshot"]["price"], "observed_at": analysis["snapshot"]["observed_at"],
                 "feed_age_seconds": analysis["features"]["feed_age_seconds"], "features": analysis["features"],
-                "payout_rate": (payout_by_symbol or {}).get(symbol) or analysis["features"].get("payout"),
+                "payout_rate": ((payout_by_symbol or {}).get(symbol) if (payout_by_symbol or {}).get(symbol) is not None else analysis["features"].get("payout")),
                 "data_source_key": analysis.get("data_source_key", "primary"),
                 "provider_requests": analysis.get("provider_requests", 1),
             })
