@@ -53,7 +53,7 @@ with st.sidebar:
 
     st.caption("Data source: OTCFeed Pocket Option OTC")
     st.caption("Analysis timeframe: completed 1-minute candles")
-    st.caption("Primary key first • secondary key failover on HTTP 429 only • provider-wide limits may still apply")
+    st.caption("Primary key first • secondary key failover only on explicit quota responses • provider-wide limits may still apply")
     st.caption("Paper trading: automatic virtual only • Broker orders: disabled")
     st.divider()
     st.subheader("AI reviewers")
@@ -297,7 +297,7 @@ def _paper_automation_cycle():
         st.error("Safety pause: " + current_risk["pause_reason"])
         return
     remaining = PAPER_DAILY_REQUEST_BUDGET - int(st.session_state.paper_api_calls)
-    if remaining <= 0:
+    if remaining < 2:
         st.session_state.paper_auto_enabled = False
         st.warning(f"Automation stopped: the app's {PAPER_DAILY_REQUEST_BUDGET}-request daily safety budget is exhausted.")
         return
