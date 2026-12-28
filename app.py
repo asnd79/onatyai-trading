@@ -50,7 +50,7 @@ with st.sidebar:
     st.caption("Data source: OTCFeed Pocket Option OTC")
     st.caption("Analysis timeframe: completed 1-minute candles")
     st.caption("Free tier: 5 different pairs/day, 50 requests/day, no live stream")
-    st.caption("Execution: manual only")
+    st.caption("Paper trading: automatic virtual only • Broker orders: disabled")
     st.divider()
     st.subheader("AI reviewers")
     st.write(f"Gemini: {'Connected key found' if gemini_key else 'Not configured'}")
@@ -104,8 +104,8 @@ if "paper_last_error" not in st.session_state:
 st.divider()
 st.subheader("V2 • OTC market scanner")
 st.caption(
-    "Scan up to 5 selected Pocket Option OTC pairs in one manual run. "
-    "Each pair uses one candle request. No background polling or auto-trading."
+    "Manual scanner: up to 5 selected Pocket Option OTC pairs per run. "
+    "Automatic virtual trading is a separate opt-in module below."
 )
 if catalogue and otcfeed_key:
     scan_labels = {
@@ -252,7 +252,8 @@ def _paper_automation_cycle():
         with st.spinner("Paper trading: scanning completed OTC candles..."):
             result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value)
         st.session_state.paper_api_calls += result["requested"]
-        if result.get("quota_blocked") or result.get("blocked_or_missing", 0) > 0:
+        has_provider_error = result.get("quota_blocked") or result.get("blocked_or_missing", 0) > 0
+        if has_provider_error:
             st.session_state.paper_auto_enabled = False
             st.session_state.paper_last_error = "Provider quota, plan, or data error. Automation stopped safely."
         price_map = {
@@ -260,7 +261,8 @@ def _paper_automation_cycle():
             for row in result["results"] if row.get("price") is not None and row.get("observed_at")
         }
         settled = settle_due_trades(account, price_map)
-        opened = open_paper_trades(account, result["results"], payout_rate=0.80)
+        # A partial/failed scan may settle positions with valid fresh quotes, but must never open new ones.
+        opened = 0 if has_provider_error else open_paper_trades(account, result["results"], payout_rate=0.80)
         account["last_cycle_at"] = datetime.now(timezone.utc).isoformat()
         st.session_state.paper_last_cycle = {
             "opened": opened, "settled": settled, "requested": result["requested"],
@@ -439,5 +441,5 @@ st.write(
     "it does not include live streaming. The connector uses UTC candle-open timestamps, excludes incomplete candles, "
     "and blocks stale or discontinuous data. Compare prices and candle closes with Pocket Option Demo before relying "
     "on any analysis. Gemini and Groq provide commentary only; neither can change CALL or PUT. "
-    "No broker credentials are requested and no trade is placed. Use Demo only."
+    "No broker credentials are requested and no real trade is placed. Paper positions are virtual simulations only."
 )
