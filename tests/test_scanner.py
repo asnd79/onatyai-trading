@@ -79,3 +79,17 @@ def test_scanner_classifies_non_quota_403_as_plan_restriction(monkeypatch):
     result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"])
     assert result["results"][0]["decision"] == "PLAN RESTRICTION"
     assert result["quota_blocked"] is False
+
+
+def test_scanner_passes_relaxed_profile_to_shared_engine(monkeypatch):
+    calls = []
+    def fake_analyze(key, symbol, entry_mode="standard"):
+        calls.append(entry_mode)
+        return {
+            "decision": "NO TRADE", "reason": "test",
+            "snapshot": {"price": 1.0, "observed_at": "2026-12-27T00:00:00+00:00"},
+            "features": {"feed_age_seconds": 2},
+        }
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", fake_analyze)
+    scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"], entry_mode="relaxed_test")
+    assert calls == ["relaxed_test"]
