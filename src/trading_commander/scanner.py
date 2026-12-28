@@ -27,7 +27,7 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
             results.append({"symbol": symbol, "decision": "BLOCKED", "reason": "Only Pocket Option OTC symbols are accepted."})
             continue
         try:
-            analysis = analyze_otcfeed_mode(api_key, symbol, entry_mode=entry_mode)
+            analysis = (analyze_otcfeed_mode(api_key, symbol) if entry_mode == "standard" else analyze_otcfeed_mode(api_key, symbol, entry_mode=entry_mode))
             results.append({
                 "symbol": symbol,
                 "decision": analysis["decision"],
