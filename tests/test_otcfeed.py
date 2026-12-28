@@ -71,3 +71,28 @@ def test_snapshot_rejects_non_pocket_option_symbols():
 def test_snapshot_requires_api_key():
     with pytest.raises(FreeFeedError, match="API key is missing"):
         feed.build_otcfeed_snapshot("", "po.EURUSD_otc")
+
+
+
+def test_secondary_key_diagnostic_uses_single_read_only_candle_request(monkeypatch):
+    calls = []
+    def fake_get_json(path, api_key="", params=None):
+        calls.append((path, api_key, params))
+        return {"ok": True, "candles": [
+            {"time": 1798416000, "open": 1.1, "high": 1.2, "low": 1.0, "close": 1.15, "complete": True}
+        ]}
+    monkeypatch.setattr(feed, "_get_json", fake_get_json)
+    result = feed.test_otcfeed_api_key("secondary-test-key", "po.EURUSD_otc")
+    assert result["authenticated"] is True
+    assert result["completed_candles"] == 1
+    assert calls == [("/v1/candles", "secondary-test-key", {"symbol": "po.EURUSD_otc", "tf": "1m", "limit": 30})]
+
+
+def test_secondary_key_diagnostic_rejects_missing_key():
+    with pytest.raises(FreeFeedError, match="Secondary OTCFeed API key is missing"):
+        feed.test_otcfeed_api_key("", "po.EURUSD_otc")
+
+
+def test_secondary_key_diagnostic_rejects_non_pocket_option_symbol():
+    with pytest.raises(FreeFeedError, match="Only Pocket Option OTC"):
+        feed.test_otcfeed_api_key("secondary-test-key", "EURUSD_otc")
