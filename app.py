@@ -192,11 +192,11 @@ else:
     stats_cols[0].metric("Verified win rate", f'{performance["win_rate"]:.1f}%')
     ci = performance["win_rate_ci95"]
     stats_cols[1].metric("95% Wilson interval", f'{ci[0]:.1f}%–{ci[1]:.1f}%' if ci else "—")
-    stats_cols[2].metric("Net virtual P/L", f'\${performance["net_pnl"]:.2f}')
+    stats_cols[2].metric("Net virtual P/L", f'USD {performance["net_pnl"]:.2f}')
     stats_cols[3].metric("Virtual ROI", f'{performance["roi_pct"]:.2f}%' if performance["roi_pct"] is not None else "—")
     pf = f'{performance["profit_factor"]:.3f}' if performance["profit_factor"] is not None else "unavailable (no recorded losses)"
     st.caption(f'Closed: {performance["closed"]} • W/L/T: {performance["wins"]}/{performance["losses"]}/{performance["ties"]} • '
-               f'Expectancy/trade: \${performance["expectancy_per_trade"]:.3f} • Profit factor: {pf}')
+               f'Expectancy/trade: USD {performance["expectancy_per_trade"]:.3f} • Profit factor: {pf}')
     st.warning(performance["reliability"])
     if performance["by_symbol"]:
         st.markdown("**Performance by OTC pair**")
@@ -208,7 +208,7 @@ else:
                 "Losses": data["losses"], "Ties": data["ties"],
                 "Win rate": f'{data["win_rate"]:.1f}%' if data["win_rate"] is not None else "—",
                 "95% interval": f'{pair_ci[0]:.1f}%–{pair_ci[1]:.1f}%' if pair_ci else "—",
-                "Net P/L": f'\${data["net_pnl"]:.2f}',
+                "Net P/L": f'USD {data["net_pnl"]:.2f}',
             })
         st.dataframe(pair_rows, use_container_width=True, hide_index=True)
 pc1, pc2, pc3, pc4 = st.columns(4)
