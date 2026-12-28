@@ -481,6 +481,22 @@ if st.session_state.pocket_history:
     if payout is not None:
         st.metric("Current payout", f"{payout}%")
 
+    diagnostics = result.get("diagnostics")
+    if diagnostics:
+        with st.expander("Why this decision? — signal diagnostics", expanded=result["decision"] == "NO TRADE"):
+            st.write("**CALL setup:** " + ("All technical conditions passed." if diagnostics["call_conditions_met"] else "Not all conditions passed."))
+            for condition in diagnostics["call_failed_conditions"]:
+                st.write(f"- CALL: {condition}")
+            st.write("**PUT setup:** " + ("All technical conditions passed." if diagnostics["put_conditions_met"] else "Not all conditions passed."))
+            for condition in diagnostics["put_failed_conditions"]:
+                st.write(f"- PUT: {condition}")
+            st.write("**Volatility filter:** " + ("Blocked the signal." if diagnostics["volatility_blocked"] else "Passed."))
+            if diagnostics["volatility_blocked"]:
+                st.warning(
+                    f"14-bar range {result['features']['range_14_pct']:.3f}% exceeds "
+                    f"the {diagnostics['range_limit_pct']:.2f}% limit."
+                )
+
     review = result.get("ai_review", {})
     st.subheader("AI review")
     st.metric("AI reviewers agreement", review.get("consensus", "not run").replace("_", " ").title())
@@ -510,6 +526,7 @@ if st.session_state.pocket_history:
             "UTC": row["time"],
             "Instrument": row["symbol"],
             "Signal": row["result"]["decision"],
+            "Reason": row["result"].get("reason", ""),
             "AI review": row["result"].get("ai_review", {}).get("consensus", "not run"),
             "Price": row["result"]["snapshot"]["price"],
         }
