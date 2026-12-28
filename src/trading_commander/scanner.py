@@ -53,3 +53,12 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
         "issue_counts": dict(issues), "quota_blocked": issues.get("QUOTA EXCEEDED", 0) > 0,
         "note": "Secondary key is attempted once only after primary HTTP 429; other errors never trigger failover. Research only.",
     }
+
+
+def next_scan_symbol(symbols: list[str], cursor: int = 0) -> tuple[str, int]:
+    """Return one unique symbol and the next round-robin cursor."""
+    unique = list(dict.fromkeys(str(item).strip() for item in symbols if str(item).strip()))
+    if not unique:
+        raise ValueError("At least one OTC symbol is required for automatic scanning.")
+    index = int(cursor) % len(unique)
+    return unique[index], (index + 1) % len(unique)
