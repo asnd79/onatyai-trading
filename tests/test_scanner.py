@@ -73,7 +73,7 @@ def test_scanner_classifies_otcfeed_daily_chart_limit_separately(monkeypatch):
 
 
 def test_scanner_classifies_non_quota_403_as_plan_restriction(monkeypatch):
-    def denied(*args):
+    def denied(*args, **kwargs):
         raise RuntimeError("OTCFeed denied request (HTTP 403). This endpoint is not included in your plan.")
     monkeypatch.setattr(scanner, "analyze_otcfeed_mode", denied)
     result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"])
