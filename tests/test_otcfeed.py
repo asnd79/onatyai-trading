@@ -165,3 +165,29 @@ def test_quota_failover_does_not_run_for_unrelated_http_403(monkeypatch):
     with pytest.raises(FreeFeedError, match="Invalid API key"):
         analyze_otcfeed_mode("primary", "po.EURUSD_otc", secondary_api_key="secondary")
     assert calls == ["primary"]
+
+
+def test_snapshot_blocks_duplicate_completed_candle_timestamps(monkeypatch):
+    candles = _candles()
+    candles[20]["time"] = candles[19]["time"]
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    with pytest.raises(FreeFeedError, match="missing minutes"):
+        feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
+
+
+def test_snapshot_blocks_future_completed_candle_history(monkeypatch):
+    candles = _candles()
+    for row in candles:
+        row["time"] += 120
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    with pytest.raises(FreeFeedError, match="stale"):
+        feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
+
+
+def test_snapshot_blocks_stale_completed_candle_history(monkeypatch):
+    candles = _candles()
+    for row in candles:
+        row["time"] -= 600
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    with pytest.raises(FreeFeedError, match="stale"):
+        feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
