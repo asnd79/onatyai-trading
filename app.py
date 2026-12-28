@@ -178,7 +178,7 @@ st.divider()
 st.subheader("Automated Paper Trading • OTC only")
 st.caption(
     "Automatic virtual entries and settlement while this browser session remains active. "
-    "The simulator reserves a maximum of 15 OTCFeed candle requests per UTC day and scans every 5 minutes. "
+    "The simulator reserves a maximum of 15 OTCFeed candle requests per UTC day and scans every minute. "
     "Select only pairs you intend to test; each distinct pair may also count toward your provider's daily chart limit."
 )
 paper_status = account_summary(st.session_state.paper_account)
@@ -213,11 +213,11 @@ if paper_col3.button("Reset virtual account"):
     st.rerun()
 
 if st.session_state.paper_auto_enabled:
-    st.success("Automation enabled for this active browser session. The next scan runs now and repeats every 5 minutes.")
+    st.success("Automation enabled for this active browser session. The next scan runs now and repeats every minute.")
 else:
     st.caption("Automation is stopped. Start it to begin simulated trading.")
 
-@st.fragment(run_every="5m")
+@st.fragment(run_every="1m")
 def _paper_automation_cycle():
     if not st.session_state.get("paper_auto_enabled"):
         return
