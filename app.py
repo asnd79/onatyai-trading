@@ -13,6 +13,7 @@ from trading_commander.signal_journal import new_signal, set_outcome, summarize
 from trading_commander.paper_trading import new_paper_account, account_summary, open_paper_trades, settle_due_trades, normalize_payout_rate
 from trading_commander.performance import performance_summary
 from trading_commander.request_budget import PAPER_DAILY_REQUEST_BUDGET, has_auto_request_reserve
+from trading_commander.paper_session import reset_virtual_account_state
 
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
 st.title("AI Trading Commander")
@@ -279,11 +280,7 @@ if paper_col2.button("Stop automation"):
     st.session_state.paper_auto_enabled = False
     st.rerun()
 if paper_col3.button("Reset virtual account"):
-    st.session_state.paper_auto_enabled = False
-    st.session_state.paper_account = new_paper_account(1000.0)
-    st.session_state.paper_api_calls = 0
-    st.session_state.paper_api_day = datetime.now(timezone.utc).date().isoformat()
-    st.session_state.paper_last_error = ""
+    reset_virtual_account_state(st.session_state, new_paper_account(1000.0))
     st.rerun()
 
 if st.session_state.paper_auto_enabled:
