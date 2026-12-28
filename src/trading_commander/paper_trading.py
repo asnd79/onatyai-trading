@@ -35,7 +35,9 @@ def new_paper_account(initial_balance: float = 1000.0) -> dict:
 def normalize_payout_rate(value) -> float | None:
     """Normalize a provider payout to a fraction; reject missing or implausible values."""
     if isinstance(value, dict):
-        value = value.get("value")
+        if value.get("active") is False:
+            return None
+        value = value.get("value", value.get("payout", value.get("percentage")))
     try:
         payout = float(value)
     except (TypeError, ValueError):
