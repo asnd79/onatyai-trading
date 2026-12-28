@@ -164,3 +164,30 @@ def build_otcfeed_snapshot(api_key: str, symbol: str, timeframe: str = "1m"):
         is_otc=True,
     )
     return snapshot, features
+
+
+def test_otcfeed_api_key(api_key: str, symbol: str) -> dict:
+    """Perform one read-only diagnostic request; never used for quota rotation or trading."""
+    if not api_key or not api_key.strip():
+        raise FreeFeedError("Secondary OTCFeed API key is missing.")
+    if not symbol.startswith("po.") or not symbol.lower().endswith("_otc"):
+        raise FreeFeedError("Only Pocket Option OTC symbols are accepted for the key test.")
+    payload = _get_json(
+        "/v1/candles",
+        api_key,
+        {"symbol": symbol, "tf": "1m", "limit": 30},
+    )
+    rows = payload.get("candles")
+    if not isinstance(rows, list) or not rows:
+        raise FreeFeedError("The secondary key was accepted, but no candle data was returned.")
+    completed = [row for row in rows if isinstance(row, dict) and row.get("complete") is True]
+    if not completed:
+        raise FreeFeedError("The key was accepted, but no completed candles were returned.")
+    latest = max(int(row["time"]) for row in completed if row.get("time") is not None)
+    return {
+        "authenticated": True,
+        "symbol": symbol,
+        "candles_returned": len(rows),
+        "completed_candles": len(completed),
+        "latest_completed_utc": datetime.fromtimestamp(latest, timezone.utc).isoformat(),
+    }
