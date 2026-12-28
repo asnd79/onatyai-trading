@@ -80,7 +80,7 @@ else:
 
 st.subheader("Secondary OTCFeed key diagnostic")
 st.caption(
-    "One manual, read-only request to verify OTCFEED_API_KEY_2. This diagnostic does not switch trading "
+    "One manual, read-only request to verify OTCFEED_API_KEY_2. This diagnostic can switch to the secondary key only after a primary HTTP 429 "
     "traffic, rotate quotas, or use the secondary key for AUTO."
 )
 if otcfeed_key_2:
@@ -145,7 +145,7 @@ if catalogue and otcfeed_key:
         try:
             selected_symbols = [scan_labels[label] for label in scan_selection]
             with st.spinner("Scanning selected OTC pairs once..."):
-                scan_result = scan_otc_symbols(otcfeed_key, selected_symbols)
+                scan_result = scan_otc_symbols(otcfeed_key, selected_symbols, secondary_api_key=otcfeed_key_2)
             st.session_state["v2_scan_result"] = scan_result
             for row in scan_result["results"]:
                 if row["decision"] in {"CALL", "PUT"}:
@@ -302,8 +302,8 @@ def _paper_automation_cycle():
         mode = st.session_state.get("entry_mode_choice", "Standard (original)")
         mode_value = "relaxed_test" if str(mode).startswith("Relaxed") else "standard"
         with st.spinner("Paper trading: scanning completed OTC candles..."):
-            result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value)
-        st.session_state.paper_api_calls += result["requested"]
+            result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2)
+        st.session_state.paper_api_calls += result.get("requests_used", result["requested"])
         has_provider_error = result.get("quota_blocked") or result.get("blocked_or_missing", 0) > 0
         if has_provider_error:
             st.session_state.paper_auto_enabled = False
@@ -363,7 +363,7 @@ st.info(
 if st.button("Analyze selected Pocket Option OTC asset", type="primary", disabled=not bool(symbol)):
     try:
         with st.spinner("Fetching OTC candles and validating data..."):
-            result = analyze_otcfeed_mode(otcfeed_key, symbol, entry_mode=selected_entry_mode)
+            result = analyze_otcfeed_mode(otcfeed_key, symbol, entry_mode=selected_entry_mode, secondary_api_key=otcfeed_key_2)
         # AI reviews are useful only after the deterministic engine emits a
         # quality-filtered CALL/PUT. Skip all paid/limited AI calls on NO TRADE.
         if result["decision"] in {"CALL", "PUT"}:
