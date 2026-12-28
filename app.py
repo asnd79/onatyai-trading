@@ -151,7 +151,7 @@ if catalogue and otcfeed_key:
         try:
             selected_symbols = [scan_labels[label] for label in scan_selection]
             with st.spinner("Scanning selected OTC pairs once..."):
-                scan_result = scan_otc_symbols(otcfeed_key, selected_symbols, secondary_api_key=otcfeed_key_2)
+                scan_result = scan_otc_symbols(otcfeed_key, selected_symbols, secondary_api_key=otcfeed_key_2, payout_by_symbol={item["symbol"]: item.get("payout") for item in catalogue})
             st.session_state["v2_scan_result"] = scan_result
             for row in scan_result["results"]:
                 if row["decision"] in {"CALL", "PUT"}:
@@ -320,7 +320,7 @@ def _paper_automation_cycle():
         mode = st.session_state.get("entry_mode_choice", "Standard (original)")
         mode_value = "relaxed_test" if str(mode).startswith("Relaxed") else "standard"
         with st.spinner("Paper trading: scanning completed OTC candles..."):
-            result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2)
+            result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2, payout_by_symbol={item["symbol"]: item.get("payout") for item in catalogue})
         st.session_state.paper_api_calls += result.get("requests_used", result["requested"])
         has_provider_error = result.get("quota_blocked") or result.get("blocked_or_missing", 0) > 0
         if has_provider_error:
