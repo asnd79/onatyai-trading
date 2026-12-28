@@ -10,18 +10,20 @@ def _evaluate(snapshot, features: dict, entry_mode: str = "standard") -> dict:
 
     if entry_mode == "relaxed_test":
         profile_label = "Relaxed Entry TEST"
-        max_range_pct = 1.2
+        # TEST profile: wider momentum/RSI tolerance and volatility ceiling.
+        # Direction still requires SMA alignment and positive/negative 5m momentum.
+        max_range_pct = 1.5
         bullish = (
             features["sma_5"] > features["sma_20"]
             and features["change_5m_pct"] > 0
-            and 48 <= features["rsi_14"] <= 72
-            and features["change_1m_pct"] >= -0.02
+            and 45 <= features["rsi_14"] <= 75
+            and features["change_1m_pct"] >= -0.05
         )
         bearish = (
             features["sma_5"] < features["sma_20"]
             and features["change_5m_pct"] < 0
-            and 28 <= features["rsi_14"] <= 52
-            and features["change_1m_pct"] <= 0.02
+            and 25 <= features["rsi_14"] <= 55
+            and features["change_1m_pct"] <= 0.05
         )
     else:
         profile_label = "Standard"
