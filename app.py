@@ -302,7 +302,7 @@ if st.session_state.paper_account["trades"]:
 
 st.info(
     "Quality filters are active in both profiles. Standard requires tighter indicator alignment and a 14-bar range no higher than 0.8%; "
-    "Relaxed TEST allows wider RSI/short-term movement and a range no higher than 1.2%. "
+    "Relaxed TEST allows wider RSI/short-term movement and a range no higher than 1.5%. "
     "Conflicting indicators or excessive volatility return NO TRADE. Provider/data errors also block analysis. Demo only."
 )
 
