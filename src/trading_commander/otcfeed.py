@@ -183,11 +183,29 @@ def test_otcfeed_api_key(api_key: str, symbol: str) -> dict:
     completed = [row for row in rows if isinstance(row, dict) and row.get("complete") is True]
     if not completed:
         raise FreeFeedError("The key was accepted, but no completed candles were returned.")
-    latest = max(int(row["time"]) for row in completed if row.get("time") is not None)
+    timestamps = []
+    for row in completed:
+        try:
+            timestamps.append(int(row["time"]))
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            raise FreeFeedError(
+                "The secondary key was accepted, but OTCFeed returned a completed candle with an invalid timestamp."
+            ) from exc
+    if not timestamps:
+        raise FreeFeedError(
+            "The secondary key was accepted, but no completed candle had a valid timestamp."
+        )
+    latest = max(timestamps)
+    try:
+        latest_completed_utc = datetime.fromtimestamp(latest, timezone.utc).isoformat()
+    except (OverflowError, OSError, ValueError) as exc:
+        raise FreeFeedError(
+            "The secondary key was accepted, but OTCFeed returned an out-of-range candle timestamp."
+        ) from exc
     return {
         "authenticated": True,
         "symbol": symbol,
         "candles_returned": len(rows),
         "completed_candles": len(completed),
-        "latest_completed_utc": datetime.fromtimestamp(latest, timezone.utc).isoformat(),
+        "latest_completed_utc": latest_completed_utc,
     }
