@@ -225,7 +225,7 @@ else:
     pf = f'{performance["profit_factor"]:.3f}' if performance["profit_factor"] is not None else "unavailable (no recorded losses)"
     st.caption(f'Closed: {performance["closed"]} • W/L/T: {performance["wins"]}/{performance["losses"]}/{performance["ties"]} • '
                f'Expectancy/trade: USD {performance["expectancy_per_trade"]:.3f} • Profit factor: {pf}')
-    st.caption("Break-even estimate uses the simulator payout setting (currently 80%), not a live Pocket Option payout quote.")
+    st.caption("Break-even estimates use the payout stored on each trade from OTCFeed when available; trades without a valid payout quote are not opened.")
     st.warning(performance["reliability"])
     if performance["by_symbol"]:
         st.markdown("**Performance by OTC pair**")
@@ -252,7 +252,7 @@ st.caption(
 )
 st.info(
     "Protection: maximum 3 open virtual trades, 3% daily loss stop, pause after 3 consecutive losses, "
-    "and 0.25%-1.00% adaptive stake sizing. No martingale. Assumed payout is 80% unless configured in code."
+    "and 0.25%-1.00% adaptive stake sizing. No martingale. Trades are blocked when OTCFeed does not provide a valid instrument-specific payout."
 )
 paper_col1, paper_col2, paper_col3 = st.columns(3)
 if paper_col1.button("Start automatic paper trading", disabled=not bool(otcfeed_key and catalogue and st.session_state.get("v2_scan_selection"))):
@@ -332,7 +332,7 @@ def _paper_automation_cycle():
         }
         settled = settle_due_trades(account, price_map)
         # A partial/failed scan may settle positions with valid fresh quotes, but must never open new ones.
-        opened = 0 if has_provider_error else open_paper_trades(account, result["results"], payout_rate=0.80)
+        opened = 0 if has_provider_error else open_paper_trades(account, result["results"])
         account["last_cycle_at"] = datetime.now(timezone.utc).isoformat()
         st.session_state.paper_last_cycle = {
             "opened": opened, "settled": settled, "requested": result["requested"],
