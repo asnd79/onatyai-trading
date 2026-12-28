@@ -221,7 +221,7 @@ def test_relaxed_profile_still_blocks_excessive_volatility(monkeypatch):
 
     features = {
         "sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": 0.03,
-        "rsi_14": 55, "change_1m_pct": 0.01, "range_14_pct": 1.21,
+        "rsi_14": 55, "change_1m_pct": 0.01, "range_14_pct": 1.51,
     }
     monkeypatch.setattr(
         "trading_commander.free_engine.build_otcfeed_snapshot",
