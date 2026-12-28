@@ -13,7 +13,7 @@ from trading_commander.signal_journal import new_signal, set_outcome, summarize
 from trading_commander.paper_trading import new_paper_account, account_summary, open_paper_trades, settle_due_trades
 from trading_commander.performance import performance_summary
 
-PAPER_DAILY_REQUEST_BUDGET = 30  # Reserve 20 of the provider's 50 daily requests for manual use.
+PAPER_DAILY_REQUEST_BUDGET = 15  # Keep the existing conservative app-side safety cap; provider limits remain authoritative.
 
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
 st.title("AI Trading Commander")
