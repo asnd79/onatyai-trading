@@ -1,6 +1,6 @@
 # AI Trading Commander — Pocket Option Edition
 
-A research-first analysis assistant for **Pocket Option OTC only**. It provides deterministic technical signals and optional Gemini/Groq reviews. Trade execution remains manual.
+A research-first analysis assistant for **Pocket Option OTC only**. It provides deterministic technical signals and optional Gemini/Groq/Claude reviews. Trade execution remains manual.
 
 ## Market data: OTCFeed (free tier)
 
@@ -14,10 +14,12 @@ The app uses the independent OTCFeed API for Pocket Option-specific OTC candles.
 OTCFEED_API_KEY = "your_otcfeed_key"
 GEMINI_API_KEY = "your_gemini_key"
 GROQ_API_KEY = "your_groq_key"
+ANTHROPIC_API_KEY = "your_anthropic_key"
 
 # Optional model overrides:
 # GEMINI_MODEL = "gemini-2.5-flash"
 # GROQ_MODEL = "openai/gpt-oss-20b"
+# CLAUDE_MODEL = "claude-sonnet-4-20250514"
 ```
 
 The public symbol catalogue is read without an API key. Authenticated candle requests use the free plan limits published by OTCFeed: up to five different Pocket Option pairs per UTC day, 50 requests per day, 60 requests per minute, up to three days of history, and no live stream. The app requests candles only after a manual Analyze click; it does not poll in the background. A sixth distinct pair or excess requests can be refused by the provider.
@@ -28,7 +30,7 @@ The connector accepts only Pocket Option symbols (po.*_otc), uses UTC candle-ope
 
 Gemini and Groq receive only the verified numerical snapshot and the deterministic signal. They return a constrained review (supports / uncertain / conflicts) plus risk flags. Their commentary **never changes** the technical engine's CALL, PUT, or NO TRADE decision. Missing keys simply disable that reviewer; provider errors do not suppress the underlying technical result.
 
-The integration uses Google's Gemini generateContent REST endpoint and Groq's OpenAI-compatible chat-completions endpoint. Model availability and free quotas depend on each provider's current account terms.
+The integration uses Google's Gemini generateContent REST endpoint, Groq's OpenAI-compatible chat-completions endpoint, and Anthropic's Messages API for Claude. Model availability and free quotas depend on each provider's current account terms.
 
 ## Key security
 

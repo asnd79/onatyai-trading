@@ -68,3 +68,43 @@ def test_gemini_uses_current_default_model_and_normalizes_legacy_name(monkeypatc
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
     ]
+
+
+def test_claude_parses_valid_json_and_receives_prior_reviews(monkeypatch):
+    calls = []
+
+    def fake_post(url, headers, payload):
+        calls.append((url, headers, payload))
+        return {"content": [{"type": "text", "text": json.dumps({
+            "verdict": "supports", "summary": "Evidence is directionally consistent.", "risk_flags": []
+        })}]}
+
+    monkeypatch.setattr(review, "_post_json", fake_post)
+    result = review.review_with_claude(
+        SAMPLE, "fake-key", prior_reviews={"Gemini": {"verdict": "supports"}}
+    )
+    assert result["status"] == "ok"
+    assert result["verdict"] == "supports"
+    assert calls[0][0] == "https://api.anthropic.com/v1/messages"
+    assert calls[0][1]["anthropic-version"] == "2023-06-01"
+    assert "Gemini" in calls[0][2]["messages"][0]["content"]
+
+
+def test_claude_missing_key_is_disabled():
+    assert review.review_with_claude(SAMPLE, "") == {"status": "not_configured"}
+
+
+def test_three_model_agreement_requires_all_three(monkeypatch):
+    def fake_gemini(*args, **kwargs):
+        return {"status": "ok", "verdict": "supports", "summary": "yes", "risk_flags": []}
+    def fake_groq(*args, **kwargs):
+        return {"status": "ok", "verdict": "supports", "summary": "yes", "risk_flags": []}
+    def fake_claude(*args, **kwargs):
+        return {"status": "ok", "verdict": "conflicts", "summary": "no", "risk_flags": []}
+
+    monkeypatch.setattr(review, "review_with_gemini", fake_gemini)
+    monkeypatch.setattr(review, "review_with_groq", fake_groq)
+    monkeypatch.setattr(review, "review_with_claude", fake_claude)
+    result = review.review_signal_with_models(SAMPLE, "g", "q", "c")
+    assert result["consensus"] == "mixed_or_insufficient"
+    assert result["reviews"]["Claude"]["verdict"] == "conflicts"
