@@ -12,8 +12,7 @@ from trading_commander.scanner import scan_otc_symbols, next_scan_symbol
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
 from trading_commander.paper_trading import new_paper_account, account_summary, open_paper_trades, settle_due_trades, normalize_payout_rate
 from trading_commander.performance import performance_summary
-
-PAPER_DAILY_REQUEST_BUDGET = 30  # Reserve 20 of the provider's 50 daily requests for manual use.
+from trading_commander.request_budget import PAPER_DAILY_REQUEST_BUDGET, has_auto_request_reserve
 
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
 st.title("AI Trading Commander")
@@ -313,8 +312,7 @@ def _paper_automation_cycle():
         st.session_state.paper_auto_enabled = False
         st.error("Safety pause: " + current_risk["pause_reason"])
         return
-    remaining = PAPER_DAILY_REQUEST_BUDGET - int(st.session_state.paper_api_calls)
-    if remaining < 2:
+    if not has_auto_request_reserve(st.session_state.paper_api_calls):
         st.session_state.paper_auto_enabled = False
         st.warning(f"Automation stopped: the app's {PAPER_DAILY_REQUEST_BUDGET}-request daily safety budget is exhausted.")
         return
