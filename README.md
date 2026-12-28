@@ -1,76 +1,98 @@
-# AI Trading Commander — Pocket Option Edition
+# AI Trading Commander — Pocket Option OTC
 
-A research-first analysis assistant for **Pocket Option OTC only**. It provides deterministic technical signals and optional Gemini/Groq reviews. Trade execution remains manual.
+A research and paper-trading application for **Pocket Option OTC instruments only**. The technical engine produces deterministic CALL / PUT / NO TRADE decisions from completed OTCFeed candles. Optional Gemini and Groq reviewers provide commentary; they do not override the technical decision.
 
-## Market data: OTCFeed (free tier)
+**All automated trades are virtual.** The app does not log in to Pocket Option, connect to a broker account, or place real orders.
 
-The app uses the independent OTCFeed API for Pocket Option-specific OTC candles. Pocket Option does not publish an official public OTC market-data API.
+## Current operating model
 
-1. Create a free account at https://otcfeed.com/signup.
-2. Copy the API key from the account page (keep it private).
-3. Add this Streamlit Secret:
+- Data source: third-party OTCFeed Pocket Option OTC catalogue and candle endpoint.
+- Symbols: only catalogue-listed Pocket Option OTC symbols in the `po.*_otc` format.
+- Signal timeframe: completed 1-minute candles.
+- Manual scanner: up to five unique OTC instruments per run.
+- AUTO: opt-in, session-scoped virtual paper trading. It scans one selected pair per minute in rotation while the app session remains active.
+- AUTO request guard: 15 app-level provider requests per UTC day. A cycle will not start unless at least two requests remain, allowing one primary request and one possible secondary-key attempt after an explicit quota response. This app limit is separate from OTCFeed's own plan limits.
+- Secondary key: `OTCFEED_API_KEY_2` is optional. It is attempted only after an explicit quota/rate-limit response from the primary key; generic authentication errors and plan restrictions do not trigger failover. This does not bypass provider-wide limits.
+- Payout: AUTO opens a virtual trade only when a valid instrument-specific payout quote is available. No universal 92% assumption is used.
+
+## Configure Streamlit Secrets
+
+Create an OTCFeed account at https://otcfeed.com/signup and add secrets in Streamlit Community Cloud → App settings → Secrets:
 
 ```toml
-OTCFEED_API_KEY = "your_otcfeed_key"
+OTCFEED_API_KEY = "your_primary_otcfeed_key"
+
+# Optional: used only after an explicit primary-key quota/rate-limit response.
+OTCFEED_API_KEY_2 = "your_secondary_otcfeed_key"
+
+# Optional AI commentary providers.
 GEMINI_API_KEY = "your_gemini_key"
 GROQ_API_KEY = "your_groq_key"
 
-# Optional model overrides:
+# Optional model overrides.
 # GEMINI_MODEL = "gemini-2.5-flash"
 # GROQ_MODEL = "openai/gpt-oss-20b"
 ```
 
-The public symbol catalogue is read without an API key. Authenticated candle requests use the free plan limits published by OTCFeed: up to five different Pocket Option pairs per UTC day, 50 requests per day, 60 requests per minute, up to three days of history, and no live stream. The app requests candles only after a manual Analyze click; it does not poll in the background. A sixth distinct pair or excess requests can be refused by the provider.
+Keep keys in Streamlit Secrets only. Never commit them to GitHub or paste them into chat, screenshots, or source code. If a key is exposed, revoke it and create a replacement.
 
-The connector accepts only Pocket Option symbols (po.*_otc), uses UTC candle-open timestamps, excludes incomplete candles, validates OHLC values and minute continuity, and blocks stale or malformed data. It never fills missing candles. Compare prices and candle closes against Pocket Option Demo before relying on analysis. OTCFeed is independent and is not affiliated with Pocket Option.
+The public instrument catalogue may be available without an API key, but authenticated candle requests require an OTCFeed key. Actual provider limits and endpoint access are account/plan-specific; the provider's response is authoritative. The app does not claim that multiple keys increase the allowed quota.
 
-## Optional AI reviewers
+## Deploy to Streamlit Community Cloud
 
-Gemini and Groq receive only the verified numerical snapshot and the deterministic signal. They return a constrained review (supports / uncertain / conflicts) plus risk flags. Their commentary **never changes** the technical engine's CALL, PUT, or NO TRADE decision. Missing keys simply disable that reviewer; provider errors do not suppress the underlying technical result.
+- Repository: `asnd79/onatyai-trading`
+- Branch: `main`
+- Main file: `app.py`
 
-The integration uses Google's Gemini generateContent REST endpoint and Groq's OpenAI-compatible chat-completions endpoint. Model availability and free quotas depend on each provider's current account terms.
-
-## Key security
-
-Never commit API keys to GitHub or paste them into source code, screenshots, or chat. If a key has been exposed, revoke it and create a replacement. Do not send API keys to anyone.
-
-## Run on Streamlit Community Cloud
-
-Repository: asnd79/onatyai-trading; branch: main; main file: app.py.
+Connect the repository in Streamlit Community Cloud, deploy the app, then configure the Secrets above. A GitHub merge does not by itself prove that the Streamlit deployment completed; verify the app's deployment status and displayed version separately.
 
 ## Run locally (Windows)
 
 ```powershell
 py -m venv .venv
-.\.venv\Scripts\Activate.ps1
+.\\.venv\\Scripts\\Activate.ps1
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+pip install -e ".[test]"
 streamlit run app.py
 ```
 
-## Tests
+Run the test suite:
 
 ```powershell
 pytest -q
 ```
 
-GitHub Actions runs the automated test suite on pushes and pull requests. Connector tests use mocked provider responses; they do not replace a live API and Demo comparison.
+GitHub Actions runs the test suite on pull requests and pushes to `main`. Provider tests use mocked responses; passing CI does not validate a live OTCFeed key, provider quota, broker quote parity, or profitability.
 
-## Signal logic and limitations
+## Data validation and signal logic
 
-- Calculates SMA 5, SMA 20, RSI 14, 1-minute/5-minute momentum, and a short-term range filter.
-- Emits CALL, PUT, or NO TRADE using deterministic, inspectable technical rules.
-- No measured win rate, calibrated probability, backtest result, or profitability claim is available.
-- Third-party OTC prices can differ from the broker's screen or execution quote. Validate timestamps and prices in Pocket Option Demo.
-- Free Streamlit hosting may sleep. Analysis runs only when the app is open and the user manually requests it.
-- No Pocket Option login credentials, browser automation, or order placement are used. Use Demo only.
+- Excludes incomplete candles.
+- Requires a sufficient history of completed candles.
+- Validates timestamps, OHLC consistency, positive finite prices, minute continuity, and freshness.
+- Blocks signals when candles are missing, malformed, or stale; it does not silently fill missing candles.
+- Calculates SMA 5, SMA 20, RSI 14, 1-minute and 5-minute momentum, and a short-term range/volatility filter.
+- Uses deterministic, inspectable rules for CALL, PUT, or NO TRADE.
+- Gemini/Groq reviews are optional commentary and cannot change the technical engine's decision.
 
-## Statistical performance validation (AUTO paper trading)
+OTCFeed is an independent third-party data source, not an official Pocket Option API. Its candles and payout catalogue can differ from the broker's displayed or executable quotes. Compare timestamps, prices, and expiry outcomes with Pocket Option Demo before drawing conclusions.
 
-The AUTO dashboard reports results only from **closed virtual trades**. It excludes open and pending trades from win-rate calculations and reports ties separately. The win rate is accompanied by a 95% Wilson score interval, which makes uncertainty visible for small samples. Results are also separated by OTC symbol.
+## AUTO paper-trading safeguards
 
-Where settlement records contain stake, payout and P/L, the dashboard calculates net virtual P/L, ROI, expectancy per closed trade, profit factor and an estimated break-even win rate from the simulator's configured payout assumption (currently 80%). These are descriptive paper-simulation statistics, not a verified Pocket Option broker result.
+- Virtual funds only; no broker connection or real order execution.
+- Maximum three open virtual trades.
+- Daily virtual loss stop at 3%.
+- Stop after three consecutive virtual losses.
+- Adaptive position sizing between 0.25% and 1.0%.
+- No Martingale.
+- Requires a valid instrument-specific payout quote before opening a virtual position.
+- Uses completed-candle observations for settlement; open and pending trades are excluded from resolved win-rate calculations.
 
-A sample of fewer than 30 resolved wins/losses is explicitly labelled very small. Even a larger sample does not establish a durable edge by itself: continue forward testing, check performance across pairs and time periods, and account for OTCFeed-to-broker quote differences. A confidence interval quantifies sampling uncertainty; it does not guarantee future outcomes.
+The dashboard reports descriptive statistics from settled virtual trades, including a 95% Wilson interval when enough data exists. A small sample is highly uncertain. Neither a high simulated win rate nor a passing software test establishes a durable trading edge.
 
-The current Streamlit session stores the journal in session state. Export the CSV to preserve a copy; records may not survive an app restart or a new session. Durable storage and historical backtesting against a validated OTC candle archive remain separate work items.
+## Known limitations
+
+- AUTO runs only while the Streamlit browser session remains active; it is not a continuously hosted trading daemon.
+- Streamlit Community Cloud may sleep or restart.
+- Session-state trade history may not survive app restarts or new sessions. Export records when needed.
+- The app-level 15-request guard is not a promise of OTCFeed availability; provider limits can stop scans earlier.
+- No verified profitability, broker execution accuracy, or fixed win rate is claimed. Use Demo / virtual mode only.
