@@ -175,16 +175,29 @@ if st.button("Analyze selected Pocket Option OTC asset", type="primary", disable
     try:
         with st.spinner("Fetching OTC candles and validating data..."):
             result = analyze_otcfeed_mode(otcfeed_key, symbol, entry_mode=selected_entry_mode)
-        with st.spinner("Requesting optional Gemini, Groq, and Claude reviews..."):
-            result["ai_review"] = review_signal_with_models(
-                result,
-                gemini_key=gemini_key,
-                groq_key=groq_key,
-                claude_key=claude_key,
-                gemini_model=gemini_model,
-                groq_model=groq_model,
-                claude_model=claude_model,
-            )
+        # AI reviews are useful only after the deterministic engine emits a
+        # quality-filtered CALL/PUT. Skip all paid/limited AI calls on NO TRADE.
+        if result["decision"] in {"CALL", "PUT"}:
+            with st.spinner("Requesting optional Gemini, Groq, and Claude reviews..."):
+                result["ai_review"] = review_signal_with_models(
+                    result,
+                    gemini_key=gemini_key,
+                    groq_key=groq_key,
+                    claude_key=claude_key,
+                    gemini_model=gemini_model,
+                    groq_model=groq_model,
+                    claude_model=claude_model,
+                )
+        else:
+            result["ai_review"] = {
+                "reviews": {
+                    "Gemini": {"status": "skipped", "message": "Skipped because the technical engine returned NO TRADE."},
+                    "Groq": {"status": "skipped", "message": "Skipped because the technical engine returned NO TRADE."},
+                    "Claude": {"status": "skipped", "message": "Skipped because the technical engine returned NO TRADE."},
+                },
+                "consensus": "not_applicable",
+                "note": "AI reviews are skipped for NO TRADE to conserve API usage. AI models never create or override the technical signal.",
+            }
         st.session_state.pocket_history.insert(0, {
             "time": datetime.now(timezone.utc).isoformat(),
             "symbol": symbol,
