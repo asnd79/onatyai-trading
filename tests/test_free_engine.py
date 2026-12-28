@@ -160,8 +160,7 @@ def test_relaxed_test_mode_blocks_flat_indicators_instead_of_forcing_direction(m
         def model_dump(self, mode=None):
             return {"snapshot_id": "test"}
 
-    # Flat indicators and volatility above the Standard/Relaxed filter:
-    # experimental mode must still return a directional CALL or PUT label.
+    # Flat indicators and volatility above the Relaxed filter must be blocked.
     features = {
         "sma_5": 1.100, "sma_20": 1.100, "change_5m_pct": 0.0,
         "rsi_14": 50, "change_1m_pct": 0.0, "range_14_pct": 2.0,
@@ -172,7 +171,7 @@ def test_relaxed_test_mode_blocks_flat_indicators_instead_of_forcing_direction(m
     )
     result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc", entry_mode="relaxed_test")
     assert result["decision"] == "NO TRADE"
-    assert "not aligned" in result["reason"]
+    assert "volatility filter blocked" in result["reason"]
 
 
 def test_relaxed_test_mode_selects_put_on_bearish_majority(monkeypatch):
@@ -250,3 +249,24 @@ def test_relaxed_profile_allows_aligned_setup_inside_volatility_limit(monkeypatc
     )
     result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc", entry_mode="relaxed_test")
     assert result["decision"] == "CALL"
+
+
+
+def test_relaxed_profile_blocks_flat_conflicting_indicators_at_low_volatility(monkeypatch):
+    from trading_commander.free_engine import analyze_otcfeed_mode
+
+    class Snapshot:
+        def model_dump(self, mode=None):
+            return {"snapshot_id": "test"}
+
+    features = {
+        "sma_5": 1.100, "sma_20": 1.100, "change_5m_pct": 0.0,
+        "rsi_14": 50, "change_1m_pct": 0.0, "range_14_pct": 0.2,
+    }
+    monkeypatch.setattr(
+        "trading_commander.free_engine.build_otcfeed_snapshot",
+        lambda key, symbol, timeframe: (Snapshot(), features),
+    )
+    result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc", entry_mode="relaxed_test")
+    assert result["decision"] == "NO TRADE"
+    assert "not aligned" in result["reason"]
