@@ -1,0 +1,189 @@
+"""Safe, session-scoped OTC paper-trading simulator. Never connects to a broker."""
+from __future__ import annotations
+
+from datetime import datetime, timezone, date
+from uuid import uuid4
+
+OTC_PREFIX = "po."
+OTC_SUFFIX = "_otc"
+
+
+def is_pocket_option_otc(symbol: str) -> bool:
+    value = str(symbol or "").strip()
+    return value.startswith(OTC_PREFIX) and value.lower().endswith(OTC_SUFFIX)
+
+
+def new_paper_account(initial_balance: float = 1000.0) -> dict:
+    if initial_balance <= 0:
+        raise ValueError("Initial virtual balance must be positive.")
+    return {
+        "initial_balance": float(initial_balance),
+        "balance": float(initial_balance),
+        "equity_peak": float(initial_balance),
+        "day_start_balance": float(initial_balance),
+        "day": datetime.now(timezone.utc).date().isoformat(),
+        "trades": [],
+        "seen_snapshots": [],
+        "loss_streak": 0,
+        "paused": False,
+        "pause_reason": "",
+        "risk_percent": 1.0,
+        "last_cycle_at": "",
+    }
+
+
+def adaptive_risk_percent(account: dict) -> float:
+    """Conservative sizing: 0.25%-1.0%; increases require 20 resolved trades."""
+    balance = float(account["balance"])
+    peak = max(float(account["equity_peak"]), float(account["initial_balance"]))
+    drawdown = max(0.0, (peak - balance) / peak) if peak else 0.0
+    resolved = [t for t in account["trades"] if t["status"] == "CLOSED"]
+    wins = sum(t["outcome"] == "WIN" for t in resolved)
+    win_rate = wins / len(resolved) if resolved else 0.0
+    streak = int(account.get("loss_streak", 0))
+    if drawdown >= 0.05 or streak >= 3:
+        return 0.25
+    if drawdown >= 0.03 or streak >= 2:
+        return 0.35
+    if len(resolved) >= 20 and win_rate >= 0.60 and drawdown < 0.01:
+        return 1.0
+    if len(resolved) >= 8 and win_rate < 0.45:
+        return 0.5
+    return 0.75 if drawdown >= 0.01 else 1.0
+
+
+def _refresh_daily_guard(account: dict) -> None:
+    today = datetime.now(timezone.utc).date().isoformat()
+    if account.get("day") != today:
+        account["day"] = today
+        account["day_start_balance"] = float(account["balance"])
+        account["paused"] = False
+        account["pause_reason"] = ""
+        account["loss_streak"] = 0
+
+
+def risk_status(account: dict) -> dict:
+    _refresh_daily_guard(account)
+    day_start = float(account["day_start_balance"])
+    daily_loss = max(0.0, (day_start - float(account["balance"])) / day_start) if day_start else 0.0
+    open_count = sum(t["status"] == "OPEN" for t in account["trades"])
+    if daily_loss >= 0.03:
+        account["paused"] = True
+        account["pause_reason"] = "Daily virtual loss limit (3%) reached."
+    if int(account.get("loss_streak", 0)) >= 3:
+        account["paused"] = True
+        account["pause_reason"] = "Three consecutive virtual losses; safety pause."
+    return {
+        "daily_loss_pct": daily_loss * 100,
+        "open_trades": open_count,
+        "risk_percent": adaptive_risk_percent(account),
+        "paused": bool(account["paused"]),
+        "pause_reason": account.get("pause_reason", ""),
+    }
+
+
+def _parse_time(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError("Candle timestamp must be timezone-aware.")
+    return parsed.astimezone(timezone.utc)
+
+
+def settle_due_trades(account: dict, symbol_prices: dict[str, dict]) -> int:
+    """Settle on the first newer completed-candle close; never use the entry candle."""
+    settled = 0
+    for trade in account["trades"]:
+        if trade["status"] != "OPEN":
+            continue
+        quote = symbol_prices.get(trade["symbol"])
+        if not quote or quote.get("price") is None or not quote.get("observed_at"):
+            continue
+        try:
+            exit_time = _parse_time(str(quote["observed_at"]))
+            entry_time = _parse_time(trade["entry_time"])
+            exit_price = float(quote["price"])
+        except (TypeError, ValueError):
+            continue
+        if exit_time <= entry_time or exit_price <= 0:
+            continue
+        if trade["decision"] == "CALL":
+            outcome = "WIN" if exit_price > trade["entry_price"] else "LOSS" if exit_price < trade["entry_price"] else "TIE"
+        else:
+            outcome = "WIN" if exit_price < trade["entry_price"] else "LOSS" if exit_price > trade["entry_price"] else "TIE"
+        payout = float(trade["payout_rate"])
+        pnl = trade["stake"] * payout if outcome == "WIN" else (-trade["stake"] if outcome == "LOSS" else 0.0)
+        account["balance"] = round(float(account["balance"]) + pnl, 8)
+        trade.update({
+            "status": "CLOSED", "outcome": outcome, "exit_price": exit_price,
+            "exit_time": exit_time.isoformat(), "pnl": round(pnl, 8),
+        })
+        account["equity_peak"] = max(float(account["equity_peak"]), float(account["balance"]))
+        account["loss_streak"] = account.get("loss_streak", 0) + 1 if outcome == "LOSS" else 0
+        settled += 1
+    risk_status(account)
+    return settled
+
+
+def open_paper_trades(account: dict, scan_results: list[dict], *, payout_rate: float = 0.80) -> int:
+    """Open at most one paper position per unique completed candle."""
+    if not 0 < payout_rate <= 1.0:
+        raise ValueError("Payout rate must be between 0 and 1.")
+    status = risk_status(account)
+    if status["paused"]:
+        return 0
+    opened = 0
+    open_count = status["open_trades"]
+    if open_count >= 3:
+        return 0
+    for row in scan_results:
+        symbol = str(row.get("symbol", ""))
+        decision = row.get("decision")
+        observed_at = row.get("observed_at")
+        price = row.get("price")
+        if not is_pocket_option_otc(symbol) or decision not in {"CALL", "PUT"} or not observed_at or price is None:
+            continue
+        snapshot_key = f"{symbol}|{observed_at}"
+        if snapshot_key in account["seen_snapshots"]:
+            continue
+        try:
+            entry_price = float(price)
+            entry_time = _parse_time(str(observed_at))
+        except (TypeError, ValueError):
+            continue
+        if entry_price <= 0:
+            continue
+        # Reserve risk as a percentage of current virtual equity, never martingale.
+        risk_pct = adaptive_risk_percent(account)
+        stake = round(float(account["balance"]) * risk_pct / 100.0, 2)
+        if stake <= 0 or stake > float(account["balance"]) * 0.015:
+            continue
+        account["trades"].insert(0, {
+            "id": str(uuid4()), "symbol": symbol, "decision": decision,
+            "entry_price": entry_price, "entry_time": entry_time.isoformat(),
+            "stake": stake, "risk_percent": risk_pct, "payout_rate": payout_rate,
+            "status": "OPEN", "outcome": "PENDING", "exit_price": None,
+            "exit_time": "", "pnl": 0.0, "reason": str(row.get("reason", "")),
+        })
+        account["seen_snapshots"].append(snapshot_key)
+        opened += 1
+        open_count += 1
+        if open_count >= 3:
+            break
+    account["seen_snapshots"] = account["seen_snapshots"][-500:]
+    risk_status(account)
+    return opened
+
+
+def account_summary(account: dict) -> dict:
+    risk = risk_status(account)
+    closed = [t for t in account["trades"] if t["status"] == "CLOSED"]
+    wins = sum(t["outcome"] == "WIN" for t in closed)
+    losses = sum(t["outcome"] == "LOSS" for t in closed)
+    ties = sum(t["outcome"] == "TIE" for t in closed)
+    return {
+        **risk, "balance": float(account["balance"]),
+        "net_pnl": round(float(account["balance"]) - float(account["initial_balance"]), 2),
+        "closed": len(closed), "wins": wins, "losses": losses, "ties": ties,
+        "win_rate": (wins / (wins + losses) * 100) if wins + losses else None,
+        "open": risk["open_trades"],
+    }
