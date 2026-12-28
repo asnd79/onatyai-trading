@@ -82,3 +82,46 @@ def test_adaptive_risk_does_not_use_open_trade_as_resolved_performance():
         "observed_at": now.isoformat(), "payout_rate": 0.92,
     }])
     assert adaptive_risk_percent(account) == 1.0
+
+
+@pytest.mark.parametrize("bad_balance", [0, -1, float("nan"), float("inf"), True, "not-money"])
+def test_new_account_rejects_non_finite_or_invalid_balance(bad_balance):
+    import pytest
+    with pytest.raises(ValueError, match="finite positive"):
+        new_paper_account(bad_balance)
+
+
+@pytest.mark.parametrize("bad_payout", [True, False, float("nan"), float("inf"), float("-inf"), "invalid"])
+def test_payout_normalizer_rejects_boolean_and_non_finite_values(bad_payout):
+    from trading_commander.paper_trading import normalize_payout_rate
+    assert normalize_payout_rate(bad_payout) is None
+
+
+@pytest.mark.parametrize("bad_quote", [
+    {"price": float("nan"), "observed_at": "2026-12-28T12:01:00+00:00"},
+    {"price": float("inf"), "observed_at": "2026-12-28T12:01:00+00:00"},
+    {"price": -1, "observed_at": "2026-12-28T12:01:00+00:00"},
+])
+def test_settlement_ignores_invalid_non_finite_exit_quotes(bad_quote):
+    account = new_paper_account()
+    entry = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    open_paper_trades(account, [{
+        "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
+        "observed_at": entry.isoformat(), "payout_rate": 0.92,
+    }])
+    assert settle_due_trades(account, {"po.EURUSD_otc": bad_quote}) == 0
+    assert account["trades"][0]["status"] == "OPEN"
+
+
+def test_open_paper_trades_skips_non_mapping_rows_and_non_finite_prices():
+    account = new_paper_account()
+    now = datetime.now(timezone.utc)
+    rows = [
+        None,
+        {"symbol": "po.EURUSD_otc", "decision": "CALL", "price": float("nan"),
+         "observed_at": now.isoformat(), "payout_rate": 0.92},
+        {"symbol": "po.GBPUSD_otc", "decision": "PUT", "price": float("inf"),
+         "observed_at": now.isoformat(), "payout_rate": 0.92},
+    ]
+    assert open_paper_trades(account, rows) == 0
+    assert account["trades"] == []
