@@ -7,7 +7,7 @@ MAX_SCAN_SYMBOLS = 5
 
 def _quota_error(detail: str) -> bool:
     lowered = detail.lower()
-    return "http 429" in lowered or "daily request or instrument limit reached" in lowered or "quota exceeded" in lowered
+    return ("http 429" in lowered or "daily request or instrument limit reached" in lowered or "quota exceeded" in lowered or "charts a day" in lowered or "today you opened" in lowered)
 
 def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standard", secondary_api_key: str = "") -> dict:
     """Scan at most five OTC symbols; secondary key is attempted once after primary HTTP 429."""
@@ -35,14 +35,14 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
             })
         except Exception as exc:
             detail = str(exc)
-            requests_used += 2 if secondary_api_key and _quota_error(detail) else 1
+            requests_used += 2 if "secondary key attempt failed" in detail.lower() else 1
             low = detail.lower()
             if _quota_error(detail): status = "QUOTA EXCEEDED"
             elif "403" in low or "plan does not include" in low or "plan_required" in low: status = "PLAN RESTRICTION"
             elif "401" in low or "api key" in low: status = "AUTH ERROR"
             else: status = "NO DATA"
             results.append({"symbol": symbol, "decision": status, "reason": detail})
-    ranked = sorted(results, key=lambda row: (row["decision"] in {"CALL", "PUT"}, -row.get("feed_age_seconds", float("inf"))), reverse=True)
+    ranked = sorted(results, key=lambda row: (row["decision"] not in {"CALL", "PUT"}, row.get("feed_age_seconds", float("inf"))))
     no_trade = Counter(row["reason"] for row in results if row["decision"] == "NO TRADE")
     issues = Counter(row["decision"] for row in results if row["decision"] not in {"CALL", "PUT", "NO TRADE"})
     return {
