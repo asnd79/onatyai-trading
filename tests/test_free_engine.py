@@ -3,20 +3,20 @@ from trading_commander.free_engine import analyze_free_mode
 class FakeSnapshot:
     def model_dump(self, mode=None): return {"snapshot_id":"test"}
 
-def test_standard_returns_direction_when_rules_not_aligned(monkeypatch):
+def test_standard_returns_no_trade_when_indicators_are_flat_or_unaligned(monkeypatch):
     f={"sma_5":10,"sma_20":10,"change_5m_pct":0,"rsi_14":50,"change_1m_pct":0,"range_14_pct":0.2}
     monkeypatch.setattr("trading_commander.free_engine.build_free_snapshot",lambda symbol:(FakeSnapshot(),f))
-    assert analyze_free_mode("EUR/USD")["decision"] in {"CALL", "PUT"}
+    assert analyze_free_mode("EUR/USD")["decision"] == "NO TRADE"
 
 def test_call_on_bullish_setup(monkeypatch):
     f={"sma_5":1.101,"sma_20":1.100,"change_5m_pct":0.04,"rsi_14":58,"change_1m_pct":0.01,"range_14_pct":0.2}
     monkeypatch.setattr("trading_commander.free_engine.build_free_snapshot",lambda symbol:(FakeSnapshot(),f))
     assert analyze_free_mode("EUR/USD")["decision"]=="CALL"
 
-def test_standard_returns_direction_even_with_high_volatility(monkeypatch):
+def test_standard_blocks_high_volatility_even_when_direction_is_bullish(monkeypatch):
     f={"sma_5":1.101,"sma_20":1.100,"change_5m_pct":0.04,"rsi_14":58,"change_1m_pct":0.01,"range_14_pct":1.2}
     monkeypatch.setattr("trading_commander.free_engine.build_free_snapshot",lambda symbol:(FakeSnapshot(),f))
-    assert analyze_free_mode("EUR/USD")["decision"] in {"CALL", "PUT"}
+    assert analyze_free_mode("EUR/USD")["decision"] == "NO TRADE"
 
 
 from datetime import datetime, timezone
@@ -149,11 +149,11 @@ def test_standard_mode_remains_strict_and_unchanged(monkeypatch):
         lambda key, symbol, timeframe: (Snapshot(), features),
     )
     result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc")
-    assert result["decision"] in {"CALL", "PUT"}
+    assert result["decision"] == "NO TRADE"
     assert result["entry_mode"] == "standard"
 
 
-def test_relaxed_test_mode_never_returns_no_trade_for_valid_snapshot(monkeypatch):
+def test_relaxed_test_mode_blocks_flat_indicators_instead_of_forcing_direction(monkeypatch):
     from trading_commander.free_engine import analyze_otcfeed_mode
 
     class Snapshot:
@@ -171,8 +171,8 @@ def test_relaxed_test_mode_never_returns_no_trade_for_valid_snapshot(monkeypatch
         lambda key, symbol, timeframe: (Snapshot(), features),
     )
     result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc", entry_mode="relaxed_test")
-    assert result["decision"] in {"CALL", "PUT"}
-    assert "CALL/PUT-only" in result["reason"]
+    assert result["decision"] == "NO TRADE"
+    assert "not aligned" in result["reason"]
 
 
 def test_relaxed_test_mode_selects_put_on_bearish_majority(monkeypatch):
@@ -192,3 +192,61 @@ def test_relaxed_test_mode_selects_put_on_bearish_majority(monkeypatch):
     )
     result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc", entry_mode="relaxed_test")
     assert result["decision"] == "PUT"
+
+
+
+def test_standard_put_requires_bearish_alignment(monkeypatch):
+    from trading_commander.free_engine import analyze_otcfeed_mode
+
+    class Snapshot:
+        def model_dump(self, mode=None):
+            return {"snapshot_id": "test"}
+
+    features = {
+        "sma_5": 1.099, "sma_20": 1.100, "change_5m_pct": -0.03,
+        "rsi_14": 42, "change_1m_pct": -0.01, "range_14_pct": 0.3,
+    }
+    monkeypatch.setattr(
+        "trading_commander.free_engine.build_otcfeed_snapshot",
+        lambda key, symbol, timeframe: (Snapshot(), features),
+    )
+    assert analyze_otcfeed_mode("test-key", "po.AUDCAD_otc")["decision"] == "PUT"
+
+
+def test_relaxed_profile_still_blocks_excessive_volatility(monkeypatch):
+    from trading_commander.free_engine import analyze_otcfeed_mode
+
+    class Snapshot:
+        def model_dump(self, mode=None):
+            return {"snapshot_id": "test"}
+
+    features = {
+        "sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": 0.03,
+        "rsi_14": 55, "change_1m_pct": 0.01, "range_14_pct": 1.21,
+    }
+    monkeypatch.setattr(
+        "trading_commander.free_engine.build_otcfeed_snapshot",
+        lambda key, symbol, timeframe: (Snapshot(), features),
+    )
+    result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc", entry_mode="relaxed_test")
+    assert result["decision"] == "NO TRADE"
+    assert "volatility filter blocked" in result["reason"]
+
+
+def test_relaxed_profile_allows_aligned_setup_inside_volatility_limit(monkeypatch):
+    from trading_commander.free_engine import analyze_otcfeed_mode
+
+    class Snapshot:
+        def model_dump(self, mode=None):
+            return {"snapshot_id": "test"}
+
+    features = {
+        "sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": 0.03,
+        "rsi_14": 50, "change_1m_pct": -0.01, "range_14_pct": 0.9,
+    }
+    monkeypatch.setattr(
+        "trading_commander.free_engine.build_otcfeed_snapshot",
+        lambda key, symbol, timeframe: (Snapshot(), features),
+    )
+    result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc", entry_mode="relaxed_test")
+    assert result["decision"] == "CALL"
