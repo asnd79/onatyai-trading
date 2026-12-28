@@ -41,3 +41,20 @@ def test_paper_trade_does_not_assume_eighty_percent_without_quote():
     }])
     assert opened == 0
     assert account["trades"] == []
+
+ 
+def test_normalize_payout_supports_provider_object_shapes_and_inactive_quotes():
+    assert normalize_payout_rate({"payout": 92}) == 0.92
+    assert normalize_payout_rate({"percentage": 92}) == 0.92
+    assert normalize_payout_rate({"value": 92, "active": False}) is None
+
+
+def test_92_percent_payout_is_stored_on_virtual_trade():
+    account = new_paper_account()
+    opened = open_paper_trades(account, [{
+        "symbol": "po.EURUSD_otc", "decision": "CALL",
+        "observed_at": "2026-12-28T12:00:00+00:00", "price": 1.05,
+        "payout_rate": {"value": 92, "active": True},
+    }])
+    assert opened == 1
+    assert account["trades"][0]["payout_rate"] == 0.92
