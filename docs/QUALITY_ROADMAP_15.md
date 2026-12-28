@@ -4,12 +4,12 @@ This is an engineering backlog, not a promise of profitability. All work remains
 
 | # | Improvement | Acceptance evidence | Status |
 |---:|---|---|---|
-| 1 | Reject NaN/infinite/boolean balances and payout inputs | Unit tests prove invalid values fail closed | In PR #29 |
+| 1 | Reject NaN/infinite/boolean balances and payout inputs | Unit tests prove invalid values fail closed | Merged in PR #29 |
 | 2 | Validate settlement quotes and persisted trade numbers | Regression tests prove invalid prices cannot settle a trade | In PR #29 |
 | 3 | Make the AUTO request-budget display match the actual code limit | UI shows the 15-request app guard and separates provider plan limits | In PR #29 |
-| 4 | Add duplicate/out-of-order candle and boundary timestamp test matrix | Mocked provider tests cover duplicates, gaps, future and stale bars | Planned |
-| 5 | Make provider request accounting explicit for every success/failover/error path | Scanner tests assert exact request counts for primary and secondary outcomes | Planned |
-| 6 | Add a structured, secret-safe provider error taxonomy | Tests prove auth, plan, quota, timeout and malformed-data errors remain distinct | Planned |
+| 4 | Add duplicate/out-of-order candle and boundary timestamp test matrix | Mocked provider tests cover duplicates, gaps, future and stale bars | Merged in PR #30 |
+| 5 | Make provider request accounting explicit for every success/failover/error path | Scanner tests assert exact request counts for primary and secondary outcomes | Merged in PR #31 |
+| 6 | Add a structured, secret-safe provider error taxonomy | Tests prove auth, plan, quota, timeout and malformed-data errors remain distinct | In PR #32 |
 | 7 | Add a data-quality scorecard per scan | UI reports freshness, completed bars, continuity and validation status; no synthetic score presented as predictive | Planned |
 | 8 | Capture the exact payout quote and its source/time on every virtual entry | Trade records preserve quote provenance and settlement uses that recorded payout | Planned |
 | 9 | Add expiry/settlement timing verification for the selected OTC contract | Verified provider/broker demo observations establish timing; otherwise settlement remains labelled approximate | Blocked on evidence |
