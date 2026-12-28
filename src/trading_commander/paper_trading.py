@@ -140,9 +140,9 @@ def settle_due_trades(account: dict, symbol_prices: dict[str, dict]) -> int:
         ):
             continue
         if trade["decision"] == "CALL":
-            outcome = "WIN" if exit_price > trade["entry_price"] else "LOSS" if exit_price < trade["entry_price"] else "TIE"
+            outcome = "WIN" if exit_price > entry_price else "LOSS" if exit_price < entry_price else "TIE"
         else:
-            outcome = "WIN" if exit_price < trade["entry_price"] else "LOSS" if exit_price > trade["entry_price"] else "TIE"
+            outcome = "WIN" if exit_price < entry_price else "LOSS" if exit_price > entry_price else "TIE"
         pnl = stake * payout if outcome == "WIN" else (-stake if outcome == "LOSS" else 0.0)
         account["balance"] = round(float(account["balance"]) + pnl, 8)
         trade.update({
