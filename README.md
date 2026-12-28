@@ -69,7 +69,7 @@ GitHub Actions runs the automated test suite on pushes and pull requests. Connec
 
 The AUTO dashboard reports results only from **closed virtual trades**. It excludes open and pending trades from win-rate calculations and reports ties separately. The win rate is accompanied by a 95% Wilson score interval, which makes uncertainty visible for small samples. Results are also separated by OTC symbol.
 
-Where settlement records contain stake, payout and P/L, the dashboard calculates net virtual P/L, ROI, expectancy per closed trade, profit factor and an estimated break-even win rate from the recorded average payout. These are descriptive paper-simulation statistics, not a verified Pocket Option broker result.
+Where settlement records contain stake, payout and P/L, the dashboard calculates net virtual P/L, ROI, expectancy per closed trade, profit factor and an estimated break-even win rate from the simulator's configured payout assumption (currently 80%). These are descriptive paper-simulation statistics, not a verified Pocket Option broker result.
 
 A sample of fewer than 30 resolved wins/losses is explicitly labelled very small. Even a larger sample does not establish a durable edge by itself: continue forward testing, check performance across pairs and time periods, and account for OTCFeed-to-broker quote differences. A confidence interval quantifies sampling uncertainty; it does not guarantee future outcomes.
 
