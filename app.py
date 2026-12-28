@@ -189,7 +189,7 @@ if performance["win_rate"] is None:
     st.info("لا توجد صفقات افتراضية مغلقة بنتائج متحققة بعد؛ لا يمكن حساب نسبة نجاح.")
 else:
     stats_cols = st.columns(4)
-    stats_cols[0].metric("Verified win rate", f'{performance["win_rate"]:.1f}%')
+    stats_cols[0].metric("Paper win rate", f'{performance["win_rate"]:.1f}%')
     ci = performance["win_rate_ci95"]
     stats_cols[1].metric("95% Wilson interval", f'{ci[0]:.1f}%–{ci[1]:.1f}%' if ci else "—")
     stats_cols[2].metric("Net virtual P/L", f'USD {performance["net_pnl"]:.2f}')
@@ -197,6 +197,7 @@ else:
     pf = f'{performance["profit_factor"]:.3f}' if performance["profit_factor"] is not None else "unavailable (no recorded losses)"
     st.caption(f'Closed: {performance["closed"]} • W/L/T: {performance["wins"]}/{performance["losses"]}/{performance["ties"]} • '
                f'Expectancy/trade: USD {performance["expectancy_per_trade"]:.3f} • Profit factor: {pf}')
+    st.caption("Break-even estimate uses the simulator payout setting (currently 80%), not a live Pocket Option payout quote.")
     st.warning(performance["reliability"])
     if performance["by_symbol"]:
         st.markdown("**Performance by OTC pair**")
