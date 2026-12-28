@@ -56,6 +56,7 @@ with st.sidebar:
     st.subheader("AI reviewers")
     st.write(f"Gemini: {'Connected key found' if gemini_key else 'Not configured'}")
     st.write(f"Groq: {'Connected key found' if groq_key else 'Not configured'}")
+    st.write(f"Claude: {'API key found' if claude_key else 'Not configured'}")
     st.caption("AI reviews are optional commentary and cannot override the technical engine.")
 
 catalogue = []
@@ -160,14 +161,14 @@ entry_mode = st.radio(
     "Entry conditions",
     options=["Standard (original)", "Relaxed Entry – TEST"],
     horizontal=True,
-    help="Both profiles return CALL or PUT for valid market data. Standard prefers original indicator alignment; Relaxed TEST uses looser rules. Neither is a verified profitable entry.",
+    help="Standard requires full indicator alignment and lower volatility. Relaxed TEST allows slightly wider RSI/short-term movement and volatility, but still blocks weak or conflicting setups.",
     key="entry_mode_choice",
 )
 selected_entry_mode = "relaxed_test" if entry_mode.startswith("Relaxed") else "standard"
-st.warning(
-    "CALL/PUT ONLY is active in both profiles: valid market data always produces a directional label. "
-    "Standard prefers its original alignment rules and uses a directional vote when they do not align. "
-    "Relaxed TEST uses looser conditions. Neither profile confirms a profitable entry. Demo only."
+st.info(
+    "Quality filters are active in both profiles. Standard requires tighter indicator alignment and a 14-bar range no higher than 0.8%; "
+    "Relaxed TEST allows wider RSI/short-term movement and a range no higher than 1.2%. "
+    "Conflicting indicators or excessive volatility return NO TRADE. Provider/data errors also block analysis. Demo only."
 )
 
 if st.button("Analyze selected Pocket Option OTC asset", type="primary", disabled=not bool(symbol)):

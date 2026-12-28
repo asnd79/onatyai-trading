@@ -4,13 +4,13 @@ from trading_commander.otcfeed import build_otcfeed_snapshot
 
 
 def _evaluate(snapshot, features: dict, entry_mode: str = "standard") -> dict:
+    """Return a directional signal only when profile-specific quality filters pass."""
     if entry_mode not in {"standard", "relaxed_test"}:
         raise ValueError("Unknown entry mode.")
 
     if entry_mode == "relaxed_test":
-        # Experimental CALL/PUT-only profile. For valid market data, always
-        # classify direction; this is a forced directional bias, not a trade
-        # quality filter or a recommendation. Feed/data errors still block analysis.
+        profile_label = "Relaxed Entry TEST"
+        max_range_pct = 1.2
         bullish = (
             features["sma_5"] > features["sma_20"]
             and features["change_5m_pct"] > 0
@@ -23,67 +23,42 @@ def _evaluate(snapshot, features: dict, entry_mode: str = "standard") -> dict:
             and 28 <= features["rsi_14"] <= 52
             and features["change_1m_pct"] <= 0.02
         )
-        max_range_pct = 1.2
-        profile_label = "Relaxed Entry TEST"
-        if not bullish and not bearish:
-            # Majority vote across independent directional indicators.
-            votes = (
-                (1 if features["sma_5"] > features["sma_20"] else -1 if features["sma_5"] < features["sma_20"] else 0)
-                + (1 if features["change_5m_pct"] > 0 else -1 if features["change_5m_pct"] < 0 else 0)
-                + (1 if features["change_1m_pct"] > 0 else -1 if features["change_1m_pct"] < 0 else 0)
-                + (1 if features["rsi_14"] >= 50 else -1)
-            )
-            # Deterministic tie-break: 5m momentum, then SMA alignment,
-            # then RSI midpoint. A tie still produces a directional label.
-            if votes == 0:
-                if features["change_5m_pct"] != 0:
-                    votes = 1 if features["change_5m_pct"] > 0 else -1
-                elif features["sma_5"] != features["sma_20"]:
-                    votes = 1 if features["sma_5"] > features["sma_20"] else -1
-                else:
-                    votes = 1 if features["rsi_14"] >= 50 else -1
-            bullish = votes >= 0
-            bearish = not bullish
     else:
-        bullish = features["sma_5"] > features["sma_20"] and features["change_5m_pct"] > 0 and 52 <= features["rsi_14"] <= 68 and features["change_1m_pct"] > 0
-        bearish = features["sma_5"] < features["sma_20"] and features["change_5m_pct"] < 0 and 32 <= features["rsi_14"] <= 48 and features["change_1m_pct"] < 0
-        max_range_pct = 0.8
         profile_label = "Standard"
-        if not bullish and not bearish:
-            # Standard keeps its original preferred alignment rules, but when
-            # they do not align it still emits the dominant direction.
-            votes = (
-                (1 if features["sma_5"] > features["sma_20"] else -1 if features["sma_5"] < features["sma_20"] else 0)
-                + (1 if features["change_5m_pct"] > 0 else -1 if features["change_5m_pct"] < 0 else 0)
-                + (1 if features["change_1m_pct"] > 0 else -1 if features["change_1m_pct"] < 0 else 0)
-                + (1 if features["rsi_14"] >= 50 else -1)
-            )
-            if votes == 0:
-                if features["change_5m_pct"] != 0:
-                    votes = 1 if features["change_5m_pct"] > 0 else -1
-                elif features["sma_5"] != features["sma_20"]:
-                    votes = 1 if features["sma_5"] > features["sma_20"] else -1
-                else:
-                    votes = 1 if features["rsi_14"] >= 50 else -1
-            bullish = votes >= 0
-            bearish = not bullish
-    if entry_mode == "relaxed_test":
-        if bullish:
-            decision, reason = "CALL", f"{profile_label}: CALL/PUT-only experimental directional classification. " + (
-                "Standard bullish conditions aligned." if features["range_14_pct"] <= max_range_pct
-                else "CALL selected by directional vote despite elevated volatility; signal quality is not confirmed."
-            )
-        else:
-            decision, reason = "PUT", f"{profile_label}: CALL/PUT-only experimental directional classification. " + (
-                "Standard bearish conditions aligned." if features["range_14_pct"] <= max_range_pct
-                else "PUT selected by directional vote despite elevated volatility; signal quality is not confirmed."
-            )
+        max_range_pct = 0.8
+        bullish = (
+            features["sma_5"] > features["sma_20"]
+            and features["change_5m_pct"] > 0
+            and 52 <= features["rsi_14"] <= 68
+            and features["change_1m_pct"] > 0
+        )
+        bearish = (
+            features["sma_5"] < features["sma_20"]
+            and features["change_5m_pct"] < 0
+            and 32 <= features["rsi_14"] <= 48
+            and features["change_1m_pct"] < 0
+        )
+
+    volatility = features["range_14_pct"]
+    if volatility > max_range_pct:
+        decision = "NO TRADE"
+        reason = (
+            f"{profile_label}: volatility filter blocked the setup "
+            f"(14-bar range {volatility:.3f}% exceeds {max_range_pct:.2f}%)."
+        )
     elif bullish:
-        decision, reason = "CALL", f"{profile_label}: CALL selected from bullish alignment or the dominant directional vote. This is not a quality-filtered entry."
+        decision = "CALL"
+        reason = f"{profile_label}: bullish alignment confirmed across SMA, 5m momentum, RSI and 1m movement."
     elif bearish:
-        decision, reason = "PUT", f"{profile_label}: PUT selected from bearish alignment or the dominant directional vote. This is not a quality-filtered entry."
+        decision = "PUT"
+        reason = f"{profile_label}: bearish alignment confirmed across SMA, 5m momentum, RSI and 1m movement."
     else:
-        decision, reason = "NO TRADE", f"{profile_label}: directional vote selected a side despite mixed indicators."
+        decision = "NO TRADE"
+        reason = (
+            f"{profile_label}: entry conditions are not aligned. "
+            "SMA, momentum, RSI and short-term movement must agree; no direction was forced."
+        )
+
     return {
         "snapshot": snapshot.model_dump(mode="json"),
         "features": features,
