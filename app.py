@@ -11,6 +11,7 @@ from trading_commander.otcfeed import get_pocket_option_catalogue
 from trading_commander.scanner import scan_otc_symbols
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
 from trading_commander.paper_trading import new_paper_account, account_summary, open_paper_trades, settle_due_trades
+from trading_commander.performance import performance_summary
 
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
 st.title("AI Trading Commander")
@@ -182,6 +183,35 @@ st.caption(
     "Select only pairs you intend to test; each distinct pair may also count toward your provider's daily chart limit."
 )
 paper_status = account_summary(st.session_state.paper_account)
+performance = performance_summary(st.session_state.paper_account["trades"])
+st.markdown("**Statistical performance validation (closed virtual trades only)**")
+if performance["win_rate"] is None:
+    st.info("لا توجد صفقات افتراضية مغلقة بنتائج متحققة بعد؛ لا يمكن حساب نسبة نجاح.")
+else:
+    stats_cols = st.columns(4)
+    stats_cols[0].metric("Paper win rate", f'{performance["win_rate"]:.1f}%')
+    ci = performance["win_rate_ci95"]
+    stats_cols[1].metric("95% Wilson interval", f'{ci[0]:.1f}%–{ci[1]:.1f}%' if ci else "—")
+    stats_cols[2].metric("Net virtual P/L", f'USD {performance["net_pnl"]:.2f}')
+    stats_cols[3].metric("Virtual ROI", f'{performance["roi_pct"]:.2f}%' if performance["roi_pct"] is not None else "—")
+    pf = f'{performance["profit_factor"]:.3f}' if performance["profit_factor"] is not None else "unavailable (no recorded losses)"
+    st.caption(f'Closed: {performance["closed"]} • W/L/T: {performance["wins"]}/{performance["losses"]}/{performance["ties"]} • '
+               f'Expectancy/trade: USD {performance["expectancy_per_trade"]:.3f} • Profit factor: {pf}')
+    st.caption("Break-even estimate uses the simulator payout setting (currently 80%), not a live Pocket Option payout quote.")
+    st.warning(performance["reliability"])
+    if performance["by_symbol"]:
+        st.markdown("**Performance by OTC pair**")
+        pair_rows = []
+        for pair, data in performance["by_symbol"].items():
+            pair_ci = data["win_rate_ci95"]
+            pair_rows.append({
+                "Pair": pair, "Closed": data["closed"], "Wins": data["wins"],
+                "Losses": data["losses"], "Ties": data["ties"],
+                "Win rate": f'{data["win_rate"]:.1f}%' if data["win_rate"] is not None else "—",
+                "95% interval": f'{pair_ci[0]:.1f}%–{pair_ci[1]:.1f}%' if pair_ci else "—",
+                "Net P/L": f'USD {data["net_pnl"]:.2f}',
+            })
+        st.dataframe(pair_rows, use_container_width=True, hide_index=True)
 pc1, pc2, pc3, pc4 = st.columns(4)
 pc1.metric("Virtual balance", f'${paper_status["balance"]:.2f}')
 pc2.metric("Closed trades", paper_status["closed"])
