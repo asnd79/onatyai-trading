@@ -13,7 +13,7 @@ from trading_commander.signal_journal import new_signal, set_outcome, summarize
 
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
 st.title("AI Trading Commander")
-st.caption("Pocket Option OTC only • OTCFeed market data • Gemini + Groq review • manual execution only")
+st.caption("Pocket Option OTC only • OTCFeed market data • Gemini + Groq + Claude review • manual execution only")
 st.warning(
     "Demo and research only. No Pocket Option login, account access, or order execution. "
     "Signals are experimental and have no verified win rate."
@@ -43,8 +43,10 @@ with st.sidebar:
     otcfeed_key = secret("OTCFEED_API_KEY")
     gemini_key = secret("GEMINI_API_KEY", "GOOGLE_API_KEY")
     groq_key = secret("GROQ_API_KEY")
+    claude_key = secret("ANTHROPIC_API_KEY", "CLAUDE_API_KEY")
     gemini_model = secret("GEMINI_MODEL") or "gemini-3.5-flash-lite"
     groq_model = secret("GROQ_MODEL") or "openai/gpt-oss-20b"
+    claude_model = secret("CLAUDE_MODEL") or "claude-sonnet-4-20250514"
 
     st.caption("Data source: OTCFeed Pocket Option OTC")
     st.caption("Analysis timeframe: completed 1-minute candles")
@@ -172,13 +174,15 @@ if st.button("Analyze selected Pocket Option OTC asset", type="primary", disable
     try:
         with st.spinner("Fetching OTC candles and validating data..."):
             result = analyze_otcfeed_mode(otcfeed_key, symbol, entry_mode=selected_entry_mode)
-        with st.spinner("Requesting optional Gemini and Groq reviews..."):
+        with st.spinner("Requesting optional Gemini, Groq, and Claude reviews..."):
             result["ai_review"] = review_signal_with_models(
                 result,
                 gemini_key=gemini_key,
                 groq_key=groq_key,
+                claude_key=claude_key,
                 gemini_model=gemini_model,
                 groq_model=groq_model,
+                claude_model=claude_model,
             )
         st.session_state.pocket_history.insert(0, {
             "time": datetime.now(timezone.utc).isoformat(),
@@ -248,7 +252,7 @@ if st.session_state.pocket_history:
 
     review = result.get("ai_review", {})
     st.subheader("AI review")
-    st.metric("Gemini + Groq review", review.get("consensus", "not run").replace("_", " ").title())
+    st.metric("AI reviewers agreement", review.get("consensus", "not run").replace("_", " ").title())
     for provider, outcome in review.get("reviews", {}).items():
         with st.expander(f"{provider} — {outcome.get('status', 'unknown').replace('_', ' ').title()}"):
             if outcome.get("status") == "ok":
@@ -286,6 +290,6 @@ st.write(
     "Its free plan allows up to five different Pocket Option pairs per day and 50 API requests per day; "
     "it does not include live streaming. The connector uses UTC candle-open timestamps, excludes incomplete candles, "
     "and blocks stale or discontinuous data. Compare prices and candle closes with Pocket Option Demo before relying "
-    "on any analysis. Gemini and Groq provide commentary only; neither can change CALL, PUT, or NO TRADE. "
+    "on any analysis. Gemini, Groq, and Claude provide commentary only; none can change CALL or PUT. "
     "No broker credentials are requested and no trade is placed. Use Demo only."
 )
