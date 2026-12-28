@@ -8,10 +8,12 @@ import streamlit as st
 from trading_commander.ai_review import review_signal_with_models
 from trading_commander.free_engine import analyze_otcfeed_mode
 from trading_commander.otcfeed import get_pocket_option_catalogue, test_otcfeed_api_key
-from trading_commander.scanner import scan_otc_symbols
+from trading_commander.scanner import scan_otc_symbols, next_scan_symbol
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
 from trading_commander.paper_trading import new_paper_account, account_summary, open_paper_trades, settle_due_trades
 from trading_commander.performance import performance_summary
+
+PAPER_DAILY_REQUEST_BUDGET = 30  # Reserve 20 of the provider's 50 daily requests for manual use.
 
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
 st.title("AI Trading Commander")
@@ -120,6 +122,10 @@ if "paper_api_day" not in st.session_state:
     st.session_state.paper_api_day = datetime.now(timezone.utc).date().isoformat()
 if "paper_last_error" not in st.session_state:
     st.session_state.paper_last_error = ""
+if "paper_scan_cursor" not in st.session_state:
+    st.session_state.paper_scan_cursor = 0
+if "paper_last_cycle_minute" not in st.session_state:
+    st.session_state.paper_last_cycle_minute = ""
 
 
 # V2 scanner is deliberately user-triggered: the OTCFeed free plan has strict
@@ -201,8 +207,8 @@ st.divider()
 st.subheader("Automated Paper Trading • OTC only")
 st.caption(
     "Automatic virtual entries and settlement while this browser session remains active. "
-    "The simulator reserves a maximum of 15 OTCFeed candle requests per UTC day and scans every minute. "
-    "Select only pairs you intend to test; each distinct pair may also count toward your provider's daily chart limit."
+    "The simulator reserves at most 30 OTCFeed candle requests per UTC day, leaving a reserve for manual analysis. "
+    "It checks one selected pair per minute in rotation, reducing a 3-pair cycle from 3 requests to 1."
 )
 paper_status = account_summary(st.session_state.paper_account)
 performance = performance_summary(st.session_state.paper_account["trades"])
@@ -242,7 +248,7 @@ pc4.metric("Simulated win rate", "—" if paper_status["win_rate"] is None else 
 st.caption(
     f'Adaptive risk now: {paper_status["risk_percent"]:.2f}% per trade • '
     f'Open: {paper_status["open"]}/3 • Daily virtual drawdown: {paper_status["daily_loss_pct"]:.2f}% • '
-    f'Automation quota: {st.session_state.paper_api_calls}/15 requests today (UTC).'
+    f'Automation quota: {st.session_state.paper_api_calls}/{PAPER_DAILY_REQUEST_BUDGET} requests today (UTC).'
 )
 st.info(
     "Protection: maximum 3 open virtual trades, 3% daily loss stop, pause after 3 consecutive losses, "
@@ -277,27 +283,39 @@ def _paper_automation_cycle():
     if st.session_state.paper_api_day != today:
         st.session_state.paper_api_day = today
         st.session_state.paper_api_calls = 0
+        st.session_state.paper_scan_cursor = 0
+        st.session_state.paper_last_cycle_minute = ""
+    cycle_minute = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M")
+    # Streamlit may rerun a fragment within the same minute; never spend twice.
+    if st.session_state.paper_last_cycle_minute == cycle_minute:
+        return
+    st.session_state.paper_last_cycle_minute = cycle_minute
     account = st.session_state.paper_account
     current_risk = account_summary(account)
     if current_risk["paused"]:
         st.session_state.paper_auto_enabled = False
         st.error("Safety pause: " + current_risk["pause_reason"])
         return
-    remaining = 15 - int(st.session_state.paper_api_calls)
+    remaining = PAPER_DAILY_REQUEST_BUDGET - int(st.session_state.paper_api_calls)
     if remaining <= 0:
         st.session_state.paper_auto_enabled = False
-        st.warning("Automation stopped: the app's 15-request daily safety budget is exhausted.")
+        st.warning(f"Automation stopped: the app's {PAPER_DAILY_REQUEST_BUDGET}-request daily safety budget is exhausted.")
         return
     selected = st.session_state.get("v2_scan_selection", [])
     labels = {
         f'{item["name"]} — {item["symbol"]}': item["symbol"]
         for item in catalogue
     }
-    symbols = [labels[label] for label in selected if label in labels][:remaining]
-    if not symbols:
+    available_symbols = list(dict.fromkeys(labels[label] for label in selected if label in labels))
+    if not available_symbols:
         st.session_state.paper_auto_enabled = False
         st.warning("Choose at least one OTC instrument in the V2 scanner to enable automation.")
         return
+    # Rotate one pair per minute rather than querying all selected pairs every cycle.
+    symbol_to_scan, st.session_state.paper_scan_cursor = next_scan_symbol(
+        available_symbols, st.session_state.paper_scan_cursor
+    )
+    symbols = [symbol_to_scan]
     try:
         mode = st.session_state.get("entry_mode_choice", "Standard (original)")
         mode_value = "relaxed_test" if str(mode).startswith("Relaxed") else "standard"
@@ -318,6 +336,7 @@ def _paper_automation_cycle():
         account["last_cycle_at"] = datetime.now(timezone.utc).isoformat()
         st.session_state.paper_last_cycle = {
             "opened": opened, "settled": settled, "requested": result["requested"],
+            "scanned_symbol": symbol_to_scan,
             "signals": result["signals"], "results": result["results"],
         }
         if st.session_state.paper_last_error:
