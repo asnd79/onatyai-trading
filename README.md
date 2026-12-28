@@ -64,3 +64,13 @@ GitHub Actions runs the automated test suite on pushes and pull requests. Connec
 - Third-party OTC prices can differ from the broker's screen or execution quote. Validate timestamps and prices in Pocket Option Demo.
 - Free Streamlit hosting may sleep. Analysis runs only when the app is open and the user manually requests it.
 - No Pocket Option login credentials, browser automation, or order placement are used. Use Demo only.
+
+## Statistical performance validation (AUTO paper trading)
+
+The AUTO dashboard reports results only from **closed virtual trades**. It excludes open and pending trades from win-rate calculations and reports ties separately. The win rate is accompanied by a 95% Wilson score interval, which makes uncertainty visible for small samples. Results are also separated by OTC symbol.
+
+Where settlement records contain stake, payout and P/L, the dashboard calculates net virtual P/L, ROI, expectancy per closed trade, profit factor and an estimated break-even win rate from the recorded average payout. These are descriptive paper-simulation statistics, not a verified Pocket Option broker result.
+
+A sample of fewer than 30 resolved wins/losses is explicitly labelled very small. Even a larger sample does not establish a durable edge by itself: continue forward testing, check performance across pairs and time periods, and account for OTCFeed-to-broker quote differences. A confidence interval quantifies sampling uncertainty; it does not guarantee future outcomes.
+
+The current Streamlit session stores the journal in session state. Export the CSV to preserve a copy; records may not survive an app restart or a new session. Durable storage and historical backtesting against a validated OTC candle archive remain separate work items.
