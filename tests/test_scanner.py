@@ -93,3 +93,58 @@ def test_scanner_passes_relaxed_profile_to_shared_engine(monkeypatch):
     monkeypatch.setattr(scanner, "analyze_otcfeed_mode", fake_analyze)
     scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"], entry_mode="relaxed_test")
     assert calls == ["relaxed_test"]
+
+
+def _analysis_result(provider_requests=1, data_source_key="primary"):
+    return {
+        "decision": "NO TRADE",
+        "reason": "test snapshot",
+        "snapshot": {"price": 1.1, "observed_at": "2026-12-28T12:00:00+00:00"},
+        "features": {"feed_age_seconds": 5},
+        "provider_requests": provider_requests,
+        "data_source_key": data_source_key,
+    }
+
+
+def test_scanner_counts_one_request_for_primary_success(monkeypatch):
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", lambda *a, **k: _analysis_result(1, "primary"))
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"])
+    assert result["requests_used"] == 1
+    assert result["results"][0]["data_source_key"] == "primary"
+
+
+def test_scanner_counts_two_requests_for_secondary_key_success(monkeypatch):
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", lambda *a, **k: _analysis_result(2, "secondary"))
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"], secondary_api_key="secondary")
+    assert result["requests_used"] == 2
+    assert result["results"][0]["data_source_key"] == "secondary"
+
+
+def test_scanner_counts_both_requests_when_secondary_failover_fails(monkeypatch):
+    def failed_failover(*args, **kwargs):
+        raise RuntimeError(
+            "Primary key quota exhausted; secondary key attempt failed: secondary connection timeout"
+        )
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", failed_failover)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"], secondary_api_key="secondary")
+    assert result["requests_used"] == 2
+    assert result["results"][0]["decision"] == "QUOTA EXCEEDED"
+    assert result["quota_blocked"] is True
+
+
+def test_scanner_counts_only_primary_request_when_generic_auth_error_occurs(monkeypatch):
+    def auth_error(*args, **kwargs):
+        raise RuntimeError("OTCFeed rejected the API key (HTTP 401).")
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", auth_error)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"], secondary_api_key="secondary")
+    assert result["requests_used"] == 1
+    assert result["results"][0]["decision"] == "AUTH ERROR"
+
+
+def test_scanner_counts_only_primary_request_when_non_quota_403_occurs(monkeypatch):
+    def plan_error(*args, **kwargs):
+        raise RuntimeError("OTCFeed denied request (HTTP 403). Endpoint unavailable on this plan.")
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", plan_error)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"], secondary_api_key="secondary")
+    assert result["requests_used"] == 1
+    assert result["results"][0]["decision"] == "PLAN RESTRICTION"
