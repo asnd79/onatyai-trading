@@ -62,3 +62,23 @@ def test_account_summary_excludes_open_trades_from_win_rate():
     assert summary["open"] == 1
     assert summary["closed"] == 0
     assert summary["win_rate"] is None
+
+
+def test_three_loss_pause_survives_utc_day_rollover():
+    account = new_paper_account()
+    account["day"] = "2000-01-01"
+    account["loss_streak"] = 3
+    status = risk_status(account)
+    assert status["paused"]
+    assert "Three consecutive" in status["pause_reason"]
+    assert account["loss_streak"] == 3
+
+
+def test_adaptive_risk_does_not_use_open_trade_as_resolved_performance():
+    account = new_paper_account()
+    now = datetime.now(timezone.utc)
+    open_paper_trades(account, [{
+        "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
+        "observed_at": now.isoformat(),
+    }])
+    assert adaptive_risk_percent(account) == 1.0
