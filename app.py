@@ -223,9 +223,9 @@ selected_entry_mode = "relaxed_test" if entry_mode.startswith("Relaxed") else "s
 st.divider()
 st.subheader("Automated Paper Trading • OTC only")
 st.caption(
-    "Automatic virtual entries and settlement while this browser session remains active. "
-    "The simulator reserves at most 30 OTCFeed candle requests per UTC day, leaving a reserve for manual analysis. "
-    "It checks one selected pair per minute in rotation, reducing a 3-pair cycle from 3 requests to 1."
+    f"Automatic virtual entries and settlement while this browser session remains active. "
+    f"The app-level safety budget is {PAPER_DAILY_REQUEST_BUDGET} provider requests per UTC day; "
+    "OTCFeed may impose lower account/plan limits. One selected pair is checked per minute in rotation."
 )
 paper_status = account_summary(st.session_state.paper_account)
 performance = performance_summary(st.session_state.paper_account["trades"])

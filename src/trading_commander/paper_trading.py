@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from math import isfinite
 from uuid import uuid4
 
 OTC_PREFIX = "po."
@@ -14,8 +15,14 @@ def is_pocket_option_otc(symbol: str) -> bool:
 
 
 def new_paper_account(initial_balance: float = 1000.0) -> dict:
-    if initial_balance <= 0:
-        raise ValueError("Initial virtual balance must be positive.")
+    if isinstance(initial_balance, bool):
+        raise ValueError("Initial virtual balance must be a finite positive number.")
+    try:
+        initial_balance = float(initial_balance)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Initial virtual balance must be a finite positive number.") from exc
+    if not isfinite(initial_balance) or initial_balance <= 0:
+        raise ValueError("Initial virtual balance must be a finite positive number.")
     return {
         "initial_balance": float(initial_balance),
         "balance": float(initial_balance),
@@ -38,11 +45,13 @@ def normalize_payout_rate(value) -> float | None:
         if value.get("active") is False:
             return None
         value = value.get("value", value.get("payout", value.get("percentage")))
+    if isinstance(value, bool):
+        return None
     try:
         payout = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
-    if not 0 < payout <= 100:
+    if not isfinite(payout) or not 0 < payout <= 100:
         return None
     return payout / 100.0 if payout > 1 else payout
 
@@ -106,26 +115,35 @@ def _parse_time(value: str) -> datetime:
 def settle_due_trades(account: dict, symbol_prices: dict[str, dict]) -> int:
     """Settle on the first newer completed-candle close; never use the entry candle."""
     settled = 0
-    for trade in account["trades"]:
-        if trade["status"] != "OPEN":
+    for trade in account.get("trades", []):
+        if not isinstance(trade, dict) or trade.get("status") != "OPEN":
             continue
-        quote = symbol_prices.get(trade["symbol"])
-        if not quote or quote.get("price") is None or not quote.get("observed_at"):
+        quote = symbol_prices.get(trade.get("symbol")) if isinstance(symbol_prices, dict) else None
+        if not isinstance(quote, dict) or quote.get("price") is None or not quote.get("observed_at"):
+            continue
+        if trade.get("decision") not in {"CALL", "PUT"}:
             continue
         try:
             exit_time = _parse_time(str(quote["observed_at"]))
             entry_time = _parse_time(trade["entry_time"])
             exit_price = float(quote["price"])
-        except (TypeError, ValueError):
+            entry_price = float(trade["entry_price"])
+            stake = float(trade["stake"])
+            payout = float(trade["payout_rate"])
+        except (KeyError, TypeError, ValueError, OverflowError):
             continue
-        if exit_time <= entry_time or exit_price <= 0:
+        if (
+            exit_time <= entry_time
+            or not all(isfinite(value) for value in (exit_price, entry_price, stake, payout))
+            or exit_price <= 0 or entry_price <= 0 or stake <= 0
+            or not 0 < payout <= 1
+        ):
             continue
         if trade["decision"] == "CALL":
-            outcome = "WIN" if exit_price > trade["entry_price"] else "LOSS" if exit_price < trade["entry_price"] else "TIE"
+            outcome = "WIN" if exit_price > entry_price else "LOSS" if exit_price < entry_price else "TIE"
         else:
-            outcome = "WIN" if exit_price < trade["entry_price"] else "LOSS" if exit_price > trade["entry_price"] else "TIE"
-        payout = float(trade["payout_rate"])
-        pnl = trade["stake"] * payout if outcome == "WIN" else (-trade["stake"] if outcome == "LOSS" else 0.0)
+            outcome = "WIN" if exit_price < entry_price else "LOSS" if exit_price > entry_price else "TIE"
+        pnl = stake * payout if outcome == "WIN" else (-stake if outcome == "LOSS" else 0.0)
         account["balance"] = round(float(account["balance"]) + pnl, 8)
         trade.update({
             "status": "CLOSED", "outcome": outcome, "exit_price": exit_price,
@@ -147,7 +165,13 @@ def open_paper_trades(account: dict, scan_results: list[dict], *, payout_rate: f
     open_count = status["open_trades"]
     if open_count >= 3:
         return 0
+    if not isinstance(account.get("seen_snapshots"), list):
+        account["seen_snapshots"] = []
+    if not isinstance(account.get("trades"), list):
+        return 0
     for row in scan_results:
+        if not isinstance(row, dict):
+            continue
         symbol = str(row.get("symbol", ""))
         decision = row.get("decision")
         observed_at = row.get("observed_at")
@@ -160,9 +184,9 @@ def open_paper_trades(account: dict, scan_results: list[dict], *, payout_rate: f
         try:
             entry_price = float(price)
             entry_time = _parse_time(str(observed_at))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             continue
-        if entry_price <= 0:
+        if not isfinite(entry_price) or entry_price <= 0:
             continue
         # Prefer the instrument-specific live payout; an explicit fallback is
         # allowed only for controlled tests/backward-compatible callers.

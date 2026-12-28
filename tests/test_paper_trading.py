@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from trading_commander.paper_trading import (
     account_summary, adaptive_risk_percent, is_pocket_option_otc,
     new_paper_account, open_paper_trades, risk_status, settle_due_trades,
@@ -82,3 +84,42 @@ def test_adaptive_risk_does_not_use_open_trade_as_resolved_performance():
         "observed_at": now.isoformat(), "payout_rate": 0.92,
     }])
     assert adaptive_risk_percent(account) == 1.0
+
+
+@pytest.mark.parametrize("bad_balance", [0, -1, float("nan"), float("inf"), True, "not-money"])
+def test_new_account_rejects_non_finite_or_invalid_balance(bad_balance):
+    with pytest.raises(ValueError, match="finite positive"):
+        new_paper_account(bad_balance)
+
+
+@pytest.mark.parametrize("bad_payout", [True, False, float("nan"), float("inf"), float("-inf"), "invalid"])
+def test_payout_normalizer_rejects_boolean_and_non_finite_values(bad_payout):
+    from trading_commander.paper_trading import normalize_payout_rate
+    assert normalize_payout_rate(bad_payout) is None
+
+
+@pytest.mark.parametrize("bad_price", [float("nan"), float("inf"), -1])
+def test_settlement_ignores_invalid_non_finite_exit_quotes(bad_price):
+    account = new_paper_account()
+    entry = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    open_paper_trades(account, [{
+        "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
+        "observed_at": entry.isoformat(), "payout_rate": 0.92,
+    }])
+    bad_quote = {"price": bad_price, "observed_at": (entry + timedelta(minutes=1)).isoformat()}
+    assert settle_due_trades(account, {"po.EURUSD_otc": bad_quote}) == 0
+    assert account["trades"][0]["status"] == "OPEN"
+
+
+def test_open_paper_trades_skips_non_mapping_rows_and_non_finite_prices():
+    account = new_paper_account()
+    now = datetime.now(timezone.utc)
+    rows = [
+        None,
+        {"symbol": "po.EURUSD_otc", "decision": "CALL", "price": float("nan"),
+         "observed_at": now.isoformat(), "payout_rate": 0.92},
+        {"symbol": "po.GBPUSD_otc", "decision": "PUT", "price": float("inf"),
+         "observed_at": now.isoformat(), "payout_rate": 0.92},
+    ]
+    assert open_paper_trades(account, rows) == 0
+    assert account["trades"] == []
