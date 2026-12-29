@@ -22,6 +22,7 @@ from trading_commander.pair_priority import rank_selected_pairs
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
 from trading_commander.paper_trading import PAPER_ACCOUNT_SCHEMA_VERSION, new_paper_account, migrate_paper_account, account_summary, open_paper_trades, settle_due_trades, normalize_payout_rate
 from trading_commander.performance import performance_summary, confidence_calibration_summary
+from trading_commander.signal_quality import analyze_signal_quality
 from trading_commander.signal_confidence import signal_confidence_index
 from trading_commander.request_budget import PAPER_DAILY_REQUEST_BUDGET, has_auto_request_reserve
 from trading_commander.paper_session import reset_virtual_account_state
@@ -304,6 +305,23 @@ else:
     st.caption(f'{calibration["scored_closed_decisions"]} closed decisions carry a saved entry-time index; {calibration["unscored_closed_decisions"]} older/unscored decisions are excluded. A band needs about {calibration["minimum_recommended_sample_per_band"]} decisions before drawing useful conclusions.')
     st.dataframe(calibration["rows"], use_container_width=True, hide_index=True)
     st.caption(calibration["note"])
+    quality = analyze_signal_quality(st.session_state.paper_account["trades"])
+    st.markdown("**Signal Quality Intelligence • outcome-linked diagnostics**")
+    st.caption(f'{quality["closed_decisions"]} closed WIN/LOSS decisions analyzed. Ties, open positions and incomplete records are excluded. Segments below 30 decisions are exploratory only.')
+    if quality["segments"]:
+        st.dataframe(quality["segments"], use_container_width=True, hide_index=True)
+    else:
+        st.info("Segment analysis will populate as paper trades close with saved entry-time context.")
+    st.markdown("**Indicator contribution analysis (descriptive, not causal)**")
+    st.dataframe(quality["indicator_contributions"], use_container_width=True, hide_index=True)
+    temporal = quality["chronological_validation"]
+    st.markdown("**Chronological stability check**")
+    if temporal["available"]:
+        st.dataframe(temporal["windows"], use_container_width=True, hide_index=True)
+        st.caption(temporal["method"] + " " + temporal["note"])
+    else:
+        st.info(temporal["reason"])
+    st.caption(quality["limitations"])
     if performance["by_symbol"]:
         st.markdown("**Performance by OTC pair**")
         pair_rows = []
