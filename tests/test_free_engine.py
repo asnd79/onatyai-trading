@@ -359,3 +359,44 @@ def test_weighted_standard_does_not_claim_score_is_probability():
     result = _evaluate(_SignalSnapshot(), _valid_signal_features())
     assert result["diagnostics"]["scoring_method"] == "weighted evidence, not probability"
     assert "not win probabilities" in result["reason"]
+
+
+def test_confirmed_primary_quota_uses_secondary_directly(monkeypatch):
+    from trading_commander.free_engine import analyze_otcfeed_mode
+
+    calls = []
+    class Snapshot:
+        def model_dump(self, mode=None):
+            return {"snapshot_id": "secondary-only-test"}
+
+    features = {
+        "sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": 0.04,
+        "rsi_14": 58.0, "change_1m_pct": 0.01, "range_14_pct": 0.2,
+    }
+    def fake_build(key, symbol, timeframe):
+        calls.append(key)
+        return Snapshot(), features
+
+    monkeypatch.setattr("trading_commander.free_engine.build_otcfeed_snapshot", fake_build)
+    result = analyze_otcfeed_mode(
+        "primary", "po.EURUSD_otc", secondary_api_key="secondary",
+        primary_quota_exhausted=True,
+    )
+    assert calls == ["secondary"]
+    assert result["data_source_key"] == "secondary"
+    assert result["provider_requests"] == 1
+
+
+def test_confirmed_primary_quota_does_not_retry_primary_when_secondary_fails(monkeypatch):
+    from trading_commander.free_engine import analyze_otcfeed_mode
+    calls = []
+    def fake_build(key, symbol, timeframe):
+        calls.append(key)
+        raise FreeFeedError("OTCFeed candle continuity failure: latest continuous segment has 18 completed candles (minimum 30)")
+    monkeypatch.setattr("trading_commander.free_engine.build_otcfeed_snapshot", fake_build)
+    with pytest.raises(FreeFeedError, match="Secondary key attempt failed.*candle continuity failure"):
+        analyze_otcfeed_mode(
+            "primary", "po.EURUSD_otc", secondary_api_key="secondary",
+            primary_quota_exhausted=True,
+        )
+    assert calls == ["secondary"]
