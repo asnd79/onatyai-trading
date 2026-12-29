@@ -96,17 +96,89 @@ def _build_diagnostics(features: dict, entry_mode: str, bullish: bool, bearish: 
     }
 
 
+def _weighted_standard_signal(features: dict) -> tuple[str, dict, str]:
+    """Flexible majority scoring: indicators contribute evidence instead of acting as hard gates."""
+    rsi = features["rsi_14"]
+    range_pct = features["range_14_pct"]
+
+    call_parts = {
+        "trend": 2.0 if features["sma_5"] > features["sma_20"] else 0.0,
+        "momentum_5m": 2.0 if features["change_5m_pct"] > 0 else 0.0,
+        "rsi": 1.0 if 52 <= rsi <= 72 else 0.5 if 48 <= rsi < 52 or 72 < rsi <= 78 else 0.0,
+        "movement_1m": 1.0 if features["change_1m_pct"] > 0 else 0.0,
+    }
+    put_parts = {
+        "trend": 2.0 if features["sma_5"] < features["sma_20"] else 0.0,
+        "momentum_5m": 2.0 if features["change_5m_pct"] < 0 else 0.0,
+        "rsi": 1.0 if 28 <= rsi <= 48 else 0.5 if 22 <= rsi < 28 or 48 < rsi <= 52 else 0.0,
+        "movement_1m": 1.0 if features["change_1m_pct"] < 0 else 0.0,
+    }
+
+    # Volatility reduces confidence gradually; it no longer blocks every otherwise
+    # directional setup at a single fixed threshold.
+    volatility_penalty = min(1.5, max(0.0, range_pct - 0.8) * 0.5)
+    call_score = max(0.0, sum(call_parts.values()) - volatility_penalty)
+    put_score = max(0.0, sum(put_parts.values()) - volatility_penalty)
+    call_votes = sum(call_parts[key] > 0 for key in ("trend", "momentum_5m", "movement_1m"))
+    put_votes = sum(put_parts[key] > 0 for key in ("trend", "momentum_5m", "movement_1m"))
+    margin = abs(call_score - put_score)
+
+    # One clear directional input plus a supporting weighted score is enough.
+    # A flat market or a near tie remains NO TRADE.
+    if call_score >= 2.5 and call_score - put_score >= 0.75 and call_votes >= 1:
+        decision = "CALL"
+        chosen_score = call_score
+    elif put_score >= 2.5 and put_score - call_score >= 0.75 and put_votes >= 1:
+        decision = "PUT"
+        chosen_score = put_score
+    else:
+        decision = "NO TRADE"
+        chosen_score = max(call_score, put_score)
+
+    diagnostics = {
+        "rules_version": "weighted-majority-v2",
+        "scoring_method": "weighted evidence, not probability",
+        "call_score": round(call_score, 3),
+        "put_score": round(put_score, 3),
+        "score_scale_max": 6.0,
+        "score_margin": round(margin, 3),
+        "call_votes": call_votes,
+        "put_votes": put_votes,
+        "volatility_penalty": round(volatility_penalty, 3),
+        "volatility_blocked": False,
+        "call_components": call_parts,
+        "put_components": put_parts,
+        "failed_conditions": [] if decision != "NO TRADE" else [
+            "Directional score below 2.5, score margin below 0.75, or no directional evidence."
+        ],
+    }
+    reason = (
+        f"Weighted majority selected {decision}: CALL {call_score:.2f}/6 vs "
+        f"PUT {put_score:.2f}/6; volatility penalty {volatility_penalty:.2f}. "
+        "Scores are evidence weights, not win probabilities."
+        if decision != "NO TRADE"
+        else (
+            f"Weighted majority: no clear edge yet (CALL {call_score:.2f}/6, "
+            f"PUT {put_score:.2f}/6, margin {margin:.2f})."
+        )
+    )
+    diagnostics["signal_strength_score"] = round(chosen_score / 6.0 * 100.0, 1)
+    return decision, diagnostics, reason
+
+
 def _evaluate(snapshot, features: dict, entry_mode: str = "standard") -> dict:
-    """Return a directional signal only when profile-specific quality filters pass."""
+    """Evaluate signals using flexible weighted voting for AUTO's Standard profile."""
     if entry_mode not in {"standard", "relaxed_test"}:
         raise ValueError("Unknown entry mode.")
 
     _validate_signal_features(features)
 
-    if entry_mode == "relaxed_test":
+    if entry_mode == "standard":
+        decision, diagnostics, reason = _weighted_standard_signal(features)
+        profile_label = "Weighted Standard v2"
+    else:
+        # Keep the experimental profile isolated from AUTO; it is not a production entry path.
         profile_label = "Relaxed Entry TEST"
-        # TEST profile: wider momentum/RSI tolerance and volatility ceiling.
-        # Direction still requires SMA alignment and positive/negative 5m momentum.
         max_range_pct = 1.5
         bullish = (
             features["sma_5"] > features["sma_20"]
@@ -120,43 +192,23 @@ def _evaluate(snapshot, features: dict, entry_mode: str = "standard") -> dict:
             and 25 <= features["rsi_14"] <= 55
             and features["change_1m_pct"] <= 0.05
         )
-    else:
-        profile_label = "Standard"
-        max_range_pct = 0.8
-        bullish = (
-            features["sma_5"] > features["sma_20"]
-            and features["change_5m_pct"] > 0
-            and 52 <= features["rsi_14"] <= 68
-            and features["change_1m_pct"] > 0
-        )
-        bearish = (
-            features["sma_5"] < features["sma_20"]
-            and features["change_5m_pct"] < 0
-            and 32 <= features["rsi_14"] <= 48
-            and features["change_1m_pct"] < 0
-        )
-
-    volatility = features["range_14_pct"]
-    if volatility > max_range_pct:
-        decision = "NO TRADE"
-        reason = (
-            f"{profile_label}: volatility filter blocked the setup "
-            f"(14-bar range {volatility:.3f}% exceeds {max_range_pct:.2f}%)."
-        )
-    elif bullish:
-        decision = "CALL"
-        reason = f"{profile_label}: bullish alignment confirmed across SMA, 5m momentum, RSI and 1m movement."
-    elif bearish:
-        decision = "PUT"
-        reason = f"{profile_label}: bearish alignment confirmed across SMA, 5m momentum, RSI and 1m movement."
-    else:
-        decision = "NO TRADE"
-        reason = (
-            f"{profile_label}: entry conditions are not aligned. "
-            "SMA, momentum, RSI and short-term movement must agree; no direction was forced."
-        )
-
-    diagnostics = _build_diagnostics(features, entry_mode, bullish, bearish, max_range_pct)
+        volatility = features["range_14_pct"]
+        if volatility > max_range_pct:
+            decision = "NO TRADE"
+            reason = (
+                f"{profile_label}: volatility filter blocked the setup "
+                f"(14-bar range {volatility:.3f}% exceeds {max_range_pct:.2f}%)."
+            )
+        elif bullish:
+            decision = "CALL"
+            reason = f"{profile_label}: bullish setup."
+        elif bearish:
+            decision = "PUT"
+            reason = f"{profile_label}: bearish setup."
+        else:
+            decision = "NO TRADE"
+            reason = f"{profile_label}: directional conditions are not aligned."
+        diagnostics = _build_diagnostics(features, entry_mode, bullish, bearish, max_range_pct)
 
     return {
         "snapshot": snapshot.model_dump(mode="json"),
@@ -165,9 +217,9 @@ def _evaluate(snapshot, features: dict, entry_mode: str = "standard") -> dict:
         "reason": reason,
         "diagnostics": diagnostics,
         "entry_mode": entry_mode,
-        "engine": "Deterministic technical rules (not ChatGPT/Claude)",
+        "signal_profile": profile_label,
+        "engine": "Deterministic weighted technical rules (not ChatGPT/Claude)",
     }
-
 
 def analyze_free_mode(symbol: str) -> dict:
     snapshot, features = build_free_snapshot(symbol)
