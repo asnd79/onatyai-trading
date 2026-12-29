@@ -222,3 +222,20 @@ def test_paper_account_migration_rejects_malformed_trade_history():
 
     with pytest.raises(ValueError, match="trade history is malformed"):
         migrate_paper_account({"initial_balance": 100, "balance": 100, "trades": ["not-a-trade"]})
+
+
+def test_paper_account_migration_rejects_missing_balance_instead_of_resetting():
+    from trading_commander.paper_trading import migrate_paper_account
+
+    with pytest.raises(ValueError, match="balance is missing"):
+        migrate_paper_account({"initial_balance": 1000, "trades": []})
+
+
+def test_paper_account_migration_rejects_unknown_trade_status():
+    from trading_commander.paper_trading import migrate_paper_account
+
+    with pytest.raises(ValueError, match="trade status is invalid"):
+        migrate_paper_account({
+            "initial_balance": 1000, "balance": 900,
+            "trades": [{"id": "x", "status": "PENDING"}],
+        })
