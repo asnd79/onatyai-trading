@@ -70,11 +70,23 @@ def get_pocket_option_catalogue() -> list[dict]:
         payout = row.get("payout")
         if isinstance(payout, dict) and payout.get("active") is False:
             continue
+        # OTCFeed documents the quote timestamp inside payout.at (Unix seconds).
+        # Preserve provider provenance; never substitute the local retrieval time.
+        payout_observed_at = row.get("payout_observed_at") if payout is not None else None
+        if isinstance(payout, dict) and payout.get("at") is not None:
+            raw_at = payout.get("at")
+            try:
+                if isinstance(raw_at, bool):
+                    raise ValueError("boolean payout timestamp")
+                payout_observed_at = datetime.fromtimestamp(float(raw_at), timezone.utc).isoformat()
+            except (TypeError, ValueError, OverflowError, OSError):
+                # Keep an explicit provider top-level timestamp if present; otherwise unknown.
+                pass
         catalogue.append({
             "symbol": symbol,
             "name": str(row.get("name") or symbol),
             "payout": payout,
-            "payout_observed_at": row.get("payout_observed_at") if payout is not None else None,
+            "payout_observed_at": payout_observed_at,
             "status": status or "unknown",
         })
     if not catalogue:
