@@ -54,6 +54,49 @@ def _settlement_audit(closed, tolerance=1e-6):
     return {"checked": checked, "consistent": checked - len(mismatches), "unavailable": unavailable,
         "mismatch_count": len(mismatches), "mismatches": mismatches[:50], "tolerance": tolerance}
 
+def confidence_calibration_summary(trades):
+    """Descriptive walk-forward outcome audit grouped by the confidence index stored at entry."""
+    buckets = [(0, 49.999, "0–49"), (50, 59.999, "50–59"), (60, 69.999, "60–69"),
+               (70, 79.999, "70–79"), (80, 89.999, "80–89"), (90, 100, "90–100")]
+    rows = []
+    for lower, upper, label in buckets:
+        sample = []
+        for trade in trades:
+            if trade.get("status") != "CLOSED" or trade.get("outcome") not in {"WIN", "LOSS"}:
+                continue
+            try:
+                score = float(trade.get("signal_confidence_index"))
+                if isfinite(score) and lower <= score <= upper:
+                    sample.append(trade)
+            except (TypeError, ValueError, OverflowError):
+                continue
+        wins = sum(t.get("outcome") == "WIN" for t in sample)
+        losses = len(sample) - wins
+        interval = wilson_interval(wins, losses)
+        pnl = sum(float(t.get("pnl") or 0) for t in sample)
+        stake = sum(float(t.get("stake") or 0) for t in sample)
+        rows.append({
+            "confidence_band": label, "closed_decisions": len(sample),
+            "wins": wins, "losses": losses,
+            "win_rate_pct": round(wins / len(sample) * 100, 1) if sample else None,
+            "wilson_95_lower_pct": round(interval[0], 1) if interval else None,
+            "wilson_95_upper_pct": round(interval[1], 1) if interval else None,
+            "net_pnl": round(pnl, 2),
+            "roi_pct": round(pnl / stake * 100, 2) if stake else None,
+        })
+    scored = sum(row["closed_decisions"] for row in rows)
+    return {
+        "rows": rows, "scored_closed_decisions": scored,
+        "unscored_closed_decisions": sum(
+            1 for t in trades if t.get("status") == "CLOSED"
+            and t.get("outcome") in {"WIN", "LOSS"}
+            and t.get("signal_confidence_index") is None
+        ),
+        "minimum_recommended_sample_per_band": 30,
+        "note": "Historical descriptive audit only. Confidence is stored at entry; this report does not prove predictive calibration or profitability.",
+    }
+
+
 def performance_summary(trades):
     closed = [t for t in trades if t.get("status") == "CLOSED" and t.get("outcome") in {"WIN","LOSS","TIE"} and t.get("pnl") is not None and t.get("stake") is not None]
     wins = [t for t in closed if t["outcome"] == "WIN"]; losses = [t for t in closed if t["outcome"] == "LOSS"]; ties = [t for t in closed if t["outcome"] == "TIE"]
@@ -99,4 +142,5 @@ def performance_summary(trades):
         "average_loss_return_pct":sum(float(t["pnl"]) for t in losses)/loss_stake*100 if loss_stake else None,
         "average_payout":avg_payout,"payout_coverage_pct":len(payouts)/len(closed)*100 if closed else None,
         "weighted_average_payout":weighted_payout,"break_even_win_rate":breakeven,"max_consecutive_losses":max_loss_streak,
-        "settlement_audit":audit,"reliability":reliability,"by_symbol":by_symbol}
+        "settlement_audit":audit,"reliability":reliability,"by_symbol":by_symbol,
+        "confidence_calibration": confidence_calibration_summary(trades)}
