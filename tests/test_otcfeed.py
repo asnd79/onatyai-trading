@@ -59,7 +59,7 @@ def test_snapshot_blocks_missing_minutes(monkeypatch):
     candles = _candles()
     candles.pop(20)
     monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
-    with pytest.raises(FreeFeedError, match="missing minutes"):
+    with pytest.raises(FreeFeedError, match="missing minute"):
         feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
 
 
