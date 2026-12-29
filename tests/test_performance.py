@@ -88,3 +88,36 @@ def test_max_consecutive_losses_without_timestamps_uses_account_order():
 def test_negative_counts_rejected():
     with pytest.raises(ValueError):
         wilson_interval(-1, 2)
+
+
+def test_stake_asymmetry_exposes_larger_losing_positions():
+    rows = [trade("WIN", 3.68, stake=4, payout=.92), trade("LOSS", -10, stake=10, payout=.92)]
+    rows[0]["risk_percent"] = .4
+    rows[1]["risk_percent"] = 1.0
+    result = performance_summary(rows)
+    assert result["average_win_stake"] == pytest.approx(4)
+    assert result["average_loss_stake"] == pytest.approx(10)
+    assert result["loss_to_win_stake_ratio"] == pytest.approx(2.5)
+    assert result["average_win_risk_percent"] == pytest.approx(.4)
+    assert result["average_loss_risk_percent"] == pytest.approx(1.0)
+
+def test_settlement_audit_detects_incorrect_recorded_pnl():
+    rows = [trade("WIN", 9.2, stake=10, payout=.92), trade("LOSS", -8, stake=10, payout=.92), trade("TIE", 0, stake=10, payout=.92)]
+    audit = performance_summary(rows)["settlement_audit"]
+    assert audit["checked"] == 3
+    assert audit["consistent"] == 2
+    assert audit["mismatch_count"] == 1
+    assert audit["mismatches"][0]["outcome"] == "LOSS"
+    assert audit["mismatches"][0]["difference"] == pytest.approx(2)
+
+def test_winning_trade_without_payout_is_unavailable_to_settlement_audit():
+    result = performance_summary([trade("WIN", 5, stake=10, payout=None)])
+    assert result["settlement_audit"]["checked"] == 0
+    assert result["settlement_audit"]["unavailable"] == 1
+
+def test_per_symbol_includes_stake_asymmetry():
+    rows = [trade("WIN", 3.68, stake=4, payout=.92), trade("LOSS", -10, stake=10, payout=.92)]
+    data = performance_summary(rows)["by_symbol"]["po.EURUSD_otc"]
+    assert data["average_win_stake"] == pytest.approx(4)
+    assert data["average_loss_stake"] == pytest.approx(10)
+    assert data["loss_to_win_stake_ratio"] == pytest.approx(2.5)
