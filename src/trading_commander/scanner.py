@@ -40,7 +40,7 @@ def _payout_provenance(symbol: str, analysis: dict, payout_by_symbol: dict | Non
     return {
         "payout_rate": value,
         "payout_source": source,
-        "payout_observed_at": datetime.now(timezone.utc).isoformat() if value is not None else None,
+        "payout_observed_at": analysis.get("snapshot", {}).get("observed_at") if analysis_quote is not None else None,
     }
 
 
