@@ -1,7 +1,30 @@
+from math import isfinite
+
 from trading_commander.free_market_data import build_free_snapshot
 from trading_commander.otcharts_feed import build_otcharts_snapshot
 from trading_commander.otcfeed import build_otcfeed_snapshot
 from trading_commander.free_market_data import FreeFeedError
+
+
+def _validate_signal_features(features: dict) -> None:
+    """Fail closed before indicator comparisons if any signal input is malformed."""
+    if not isinstance(features, dict):
+        raise FreeFeedError("Signal feature validation failed: feature payload is not an object.")
+
+    required = ("sma_5", "sma_20", "change_5m_pct", "rsi_14", "change_1m_pct", "range_14_pct")
+    for field in required:
+        if field not in features:
+            raise FreeFeedError(f"Signal feature validation failed: missing {field}.")
+        value = features[field]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+            raise FreeFeedError(f"Signal feature validation failed: {field} must be a finite number.")
+
+    if features["sma_5"] <= 0 or features["sma_20"] <= 0:
+        raise FreeFeedError("Signal feature validation failed: moving averages must be positive.")
+    if not 0 <= features["rsi_14"] <= 100:
+        raise FreeFeedError("Signal feature validation failed: RSI must be between 0 and 100.")
+    if features["range_14_pct"] < 0:
+        raise FreeFeedError("Signal feature validation failed: volatility range cannot be negative.")
 
 
 def _build_diagnostics(features: dict, entry_mode: str, bullish: bool, bearish: bool, max_range_pct: float) -> dict:
@@ -74,6 +97,8 @@ def _evaluate(snapshot, features: dict, entry_mode: str = "standard") -> dict:
     """Return a directional signal only when profile-specific quality filters pass."""
     if entry_mode not in {"standard", "relaxed_test"}:
         raise ValueError("Unknown entry mode.")
+
+    _validate_signal_features(features)
 
     if entry_mode == "relaxed_test":
         profile_label = "Relaxed Entry TEST"

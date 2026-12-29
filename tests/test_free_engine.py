@@ -270,3 +270,44 @@ def test_relaxed_profile_blocks_flat_conflicting_indicators_at_low_volatility(mo
     result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc", entry_mode="relaxed_test")
     assert result["decision"] == "NO TRADE"
     assert "not aligned" in result["reason"]
+
+
+# A 50-case regression matrix: malformed numeric inputs must never become a directional signal.
+import math
+import pytest
+from trading_commander.free_engine import _evaluate
+from trading_commander.free_market_data import FreeFeedError
+
+
+class _SignalSnapshot:
+    def model_dump(self, mode=None):
+        return {"snapshot_id": "signal-validation-test"}
+
+
+def _valid_signal_features():
+    return {
+        "sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": 0.04,
+        "rsi_14": 58.0, "change_1m_pct": 0.01, "range_14_pct": 0.2,
+    }
+
+
+@pytest.mark.parametrize("field", [
+    "sma_5", "sma_20", "change_5m_pct",
+    "rsi_14", "change_1m_pct", "range_14_pct",
+])
+@pytest.mark.parametrize("bad", [
+    None, True, False, "1.0", float("nan"), float("inf"), float("-inf"), object(),
+])
+def test_signal_engine_blocks_non_numeric_or_non_finite_features(field, bad):
+    features = _valid_signal_features()
+    features[field] = bad
+    with pytest.raises(FreeFeedError, match="Signal feature validation failed"):
+        _evaluate(_SignalSnapshot(), features)
+
+
+@pytest.mark.parametrize("bad_rsi", [-0.0001, 100.0001])
+def test_signal_engine_blocks_rsi_outside_mathematical_bounds(bad_rsi):
+    features = _valid_signal_features()
+    features["rsi_14"] = bad_rsi
+    with pytest.raises(FreeFeedError, match="RSI must be between"):
+        _evaluate(_SignalSnapshot(), features)

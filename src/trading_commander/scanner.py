@@ -26,7 +26,7 @@ def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
         return "PROVIDER UNAVAILABLE", "PROVIDER_UNAVAILABLE", True
     if any(token in lowered for token in (
         "malformed candle", "invalid candle", "missing minutes", "stale",
-        "fewer than 30 completed", "invalid response", "invalid candle list",
+        "fewer than 30 completed", "invalid response", "invalid candle list", "signal feature validation failed",
     )):
         return "INVALID DATA", "INVALID_MARKET_DATA", False
     return "NO DATA", "UNKNOWN_PROVIDER_ERROR", False

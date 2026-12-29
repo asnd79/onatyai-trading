@@ -236,3 +236,12 @@ def test_secondary_key_diagnostic_passes_contiguous_sample(monkeypatch):
     assert result["continuity_valid"] is True
     assert result["missing_minutes"] == 0
     assert result["ohlc_valid"] is True
+
+
+@pytest.mark.parametrize("field", ["open", "high", "low", "close"])
+def test_snapshot_rejects_boolean_ohlc_values(monkeypatch, field):
+    candles = _candles()
+    candles[-1][field] = True
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    with pytest.raises(FreeFeedError, match="boolean OHLC"):
+        feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")

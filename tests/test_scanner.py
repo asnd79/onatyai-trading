@@ -193,3 +193,14 @@ def test_scanner_attaches_non_predictive_quality_and_payout_provenance(monkeypat
     assert row["payout_rate"] == 92
     assert row["payout_source"] == "OTCFeed public catalogue"
     assert row["payout_observed_at"] == "2026-12-29T00:00:00+00:00"
+
+
+def test_scanner_classifies_invalid_technical_features_as_invalid_market_data(monkeypatch):
+    def invalid(*args, **kwargs):
+        raise RuntimeError("Signal feature validation failed: RSI must be finite.")
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", invalid)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"])
+    row = result["results"][0]
+    assert row["decision"] == "INVALID DATA"
+    assert row["error_code"] == "INVALID_MARKET_DATA"
+    assert row["retryable_on_later_cycle"] is False
