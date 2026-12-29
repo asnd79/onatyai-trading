@@ -1,6 +1,7 @@
 """Bounded, manual OTC market scanner for the V2 research workflow."""
 from __future__ import annotations
 from collections import Counter
+import re
 from datetime import datetime, timezone
 from trading_commander.data_quality import build_data_quality
 from trading_commander.free_engine import analyze_otcfeed_mode
@@ -78,8 +79,15 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
             detail = str(exc)
             requests_used += 2 if "secondary key attempt failed" in detail.lower() else 1
             status, error_code, retryable = _classify_provider_error(detail)
+            progress_match = re.search(r"latest continuous segment has\\s+(\\d+)\\s+completed candles \\(minimum\\s+(\\d+)\\)", detail, re.IGNORECASE)
+            continuity_progress = ({
+                "available": int(progress_match.group(1)),
+                "required": int(progress_match.group(2)),
+                "remaining": max(0, int(progress_match.group(2)) - int(progress_match.group(1))),
+            } if progress_match else None)
             results.append({
                 "symbol": symbol, "decision": status, "reason": detail,
+                "continuity_progress": continuity_progress,
                 "error_code": error_code, "error_category": status,
                 "retryable_on_later_cycle": retryable,
                 "data_quality": {"status": "UNAVAILABLE", "is_predictive_score": False},
