@@ -252,3 +252,59 @@ def test_paper_account_migration_preserves_zero_balance_without_reset():
     assert migrated["balance"] == 0
     assert migrated["day_start_balance"] == 0
     assert migrated["paused"] is True
+
+
+def test_delayed_scan_settles_at_exact_expiry_candle_not_latest_price():
+    account = new_paper_account(1000)
+    entry = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    open_paper_trades(account, [{
+        "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
+        "observed_at": entry.isoformat(), "payout_rate": 0.8,
+    }])
+    expiry = entry + timedelta(minutes=1)
+    later = entry + timedelta(minutes=3)
+    quote = {
+        "price": 1.5,
+        "observed_at": later.isoformat(),
+        "candles": [
+            {"observed_at": expiry.isoformat(), "close": 1.11},
+            {"observed_at": (entry + timedelta(minutes=2)).isoformat(), "close": 1.2},
+            {"observed_at": later.isoformat(), "close": 1.5},
+        ],
+    }
+    assert settle_due_trades(account, {"po.EURUSD_otc": quote}) == 1
+    trade = account["trades"][0]
+    assert trade["exit_time"] == expiry.isoformat()
+    assert trade["exit_price"] == pytest.approx(1.11)
+    assert trade["outcome"] == "WIN"
+
+
+def test_paper_trade_remains_open_when_exact_expiry_candle_is_missing():
+    account = new_paper_account(1000)
+    entry = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    open_paper_trades(account, [{
+        "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
+        "observed_at": entry.isoformat(), "payout_rate": 0.8,
+    }])
+    later = entry + timedelta(minutes=2)
+    quote = {
+        "price": 1.5,
+        "observed_at": later.isoformat(),
+        "candles": [{"observed_at": later.isoformat(), "close": 1.5}],
+    }
+    assert settle_due_trades(account, {"po.EURUSD_otc": quote}) == 0
+    assert account["trades"][0]["status"] == "OPEN"
+
+
+def test_legacy_settlement_quote_more_than_one_minute_late_is_not_used():
+    account = new_paper_account(1000)
+    entry = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    open_paper_trades(account, [{
+        "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
+        "observed_at": entry.isoformat(), "payout_rate": 0.8,
+    }])
+    later = entry + timedelta(minutes=2)
+    assert settle_due_trades(account, {"po.EURUSD_otc": {
+        "price": 1.5, "observed_at": later.isoformat()
+    }}) == 0
+    assert account["trades"][0]["status"] == "OPEN"
