@@ -35,6 +35,10 @@ OTCFeed data is not the broker's executable quote stream. Before considering liv
 - never synthesize missing candles or infer an execution price from a third-party feed;
 - use the broker's confirmed fill/acceptance record as the sole source of truth for an order.
 
+## Implemented quote-comparison component
+
+`src/trading_commander/price_sync.py` provides a pure, fail-closed OHLC comparison function for two independently captured quotes. It requires an explicit canonical instrument ID, timezone-aware timestamps, valid positive OHLC values, and caller-supplied price/time tolerances. It reports per-field absolute differences and blocks signal eligibility on instrument, timestamp, or price divergence. It does not modify prices, estimate broker fills, fetch Pocket Option quotes, or prove executable-price parity. The current app does not yet wire this component to an authorized Pocket Option quote source; integration remains blocked until that source is supplied and approved.
+
 ## Strategy validation gate
 
 Before any live pilot:
