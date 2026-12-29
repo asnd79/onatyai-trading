@@ -226,3 +226,17 @@ def test_scanner_does_not_classify_other_invalid_data_as_recoverable(monkeypatch
     row = result["results"][0]
     assert row["error_code"] == "INVALID_MARKET_DATA"
     assert row["retryable_on_later_cycle"] is False
+
+
+def test_scanner_counts_single_request_when_using_secondary_after_primary_quota(monkeypatch):
+    def fail(*args, **kwargs):
+        raise RuntimeError("Secondary key attempt failed: OTCFeed candle continuity failure: latest continuous segment has 18 completed candles (minimum 30)")
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", fail)
+    result = scanner.scan_otc_symbols(
+        "primary", ["po.EURUSD_otc"], secondary_api_key="secondary",
+        primary_quota_exhausted=True,
+    )
+    row = result["results"][0]
+    assert result["requests_used"] == 1
+    assert row["error_code"] == "CANDLE_CONTINUITY_RECOVERY"
+    assert row["continuity_progress"]["remaining"] == 12
