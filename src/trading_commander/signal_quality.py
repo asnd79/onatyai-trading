@@ -51,6 +51,8 @@ def _entry_feature(row, name):
         return context.get("timeframe_alignment")
     if name == "volatility_state":
         return context.get("volatility_state")
+    if name == "sma_gap_pct":
+        return context.get("sma_gap_pct", (row.get("signal_features_at_entry") or {}).get(name))
     if name == "rsi_zone":
         try:
             rsi = float(features["rsi_14"])
@@ -88,7 +90,7 @@ def _indicator_contributions(rows):
     for key, label, directional in specs:
         values = {"WIN": [], "LOSS": []}
         for row in rows:
-            raw = (row.get("signal_features_at_entry") or {}).get(key)
+            raw = _entry_feature(row, key)
             if raw is None:
                 continue
             try:
