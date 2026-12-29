@@ -1,8 +1,6 @@
 """Transparent market-data quality diagnostics; never a prediction score."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
 
 def build_data_quality(features: dict, *, timeframe_seconds: int = 60) -> dict:
     """Summarize freshness, sample size, continuity and validation evidence."""
