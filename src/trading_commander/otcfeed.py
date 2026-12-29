@@ -101,6 +101,8 @@ def build_otcfeed_snapshot(api_key: str, symbol: str, timeframe: str = "1m"):
     for row in complete_rows:
         try:
             stamp = int(row["time"])
+            if any(isinstance(row[key], bool) for key in ("open", "high", "low", "close")):
+                raise FreeFeedError("OTCFeed returned boolean OHLC values; signal blocked.")
             bar = {
                 "time": datetime.fromtimestamp(stamp, timezone.utc),
                 "open": float(row["open"]),
