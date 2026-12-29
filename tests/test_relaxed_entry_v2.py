@@ -38,6 +38,7 @@ def test_relaxed_v2_still_blocks_excessive_volatility():
     assert result["decision"] == "NO TRADE"
 
 
-def test_standard_thresholds_are_unchanged():
+def test_standard_uses_flexible_weighted_scoring():
     result = _evaluate(Snapshot(), features(), "standard")
-    assert result["decision"] == "NO TRADE"
+    assert result["decision"] == "CALL"
+    assert result["diagnostics"]["rules_version"] == "weighted-majority-v2"
