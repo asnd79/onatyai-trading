@@ -32,6 +32,26 @@ def test_catalogue_filters_pocket_option_otc_only(monkeypatch):
     assert [row["symbol"] for row in rows] == ["po.EURUSD_otc"]
 
 
+def test_catalogue_does_not_fabricate_payout_observation_time(monkeypatch):
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"symbols": [
+        {"symbol": "po.EURUSD_otc", "name": "EUR/USD OTC", "broker": "pocketoption",
+         "status": "LIVE", "payout": {"value": 92}}
+    ]})
+    rows = feed.get_pocket_option_catalogue()
+    assert rows[0]["payout"] == {"value": 92}
+    assert rows[0]["payout_observed_at"] is None
+
+
+def test_catalogue_preserves_provider_supplied_payout_observation_time(monkeypatch):
+    observed = "2026-12-29T00:00:00+00:00"
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"symbols": [
+        {"symbol": "po.EURUSD_otc", "name": "EUR/USD OTC", "broker": "pocketoption",
+         "status": "LIVE", "payout": {"value": 92}, "payout_observed_at": observed}
+    ]})
+    rows = feed.get_pocket_option_catalogue()
+    assert rows[0]["payout_observed_at"] == observed
+
+
 def test_snapshot_builds_verified_pocket_option_otc_features(monkeypatch):
     monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {
         "ok": True, "candles": _candles(), "payout": {"value": 85}
