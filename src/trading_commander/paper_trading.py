@@ -62,7 +62,7 @@ def migrate_paper_account(account: dict) -> dict:
     defaults = {
         "initial_balance": initial,
         "balance": migrated["balance"],
-        "equity_peak": max(initial, float(migrated["balance"])) if not isinstance(migrated["balance"], bool) else initial,
+        "equity_peak": initial,
         "day_start_balance": migrated["balance"],
         "day": datetime.now(timezone.utc).date().isoformat(),
         "trades": [],
