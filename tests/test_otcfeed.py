@@ -258,3 +258,12 @@ def test_snapshot_observation_time_is_completed_candle_close_not_open(monkeypatc
         "observed_at": expected_close.isoformat(),
         "close": candles[-1]["close"],
     }
+
+
+@pytest.mark.parametrize("bad_timestamp", [True, 1798416000.5])
+def test_snapshot_rejects_boolean_or_fractional_timestamps(monkeypatch, bad_timestamp):
+    candles = _candles()
+    candles[-1]["time"] = bad_timestamp
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    with pytest.raises(FreeFeedError, match="timestamp"):
+        feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
