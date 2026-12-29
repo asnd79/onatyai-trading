@@ -174,3 +174,22 @@ def test_scanner_emits_stable_provider_error_taxonomy(
     assert row["error_code"] == expected_code
     assert row["error_category"] == expected_decision
     assert row["retryable_on_later_cycle"] is retryable
+
+
+def test_scanner_attaches_non_predictive_quality_and_payout_provenance(monkeypatch):
+    def fake_analyze(*args, **kwargs):
+        return {
+            "decision": "CALL", "reason": "test",
+            "snapshot": {"price": 1.1, "observed_at": "2026-12-29T00:00:00+00:00"},
+            "features": {"feed_age_seconds": 20, "completed_bars": 100,
+                         "missing_intervals": 0, "data_validated": True},
+        }
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", fake_analyze)
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"],
+        payout_by_symbol={"po.EURUSD_otc": {"value": 92, "observed_at": "2026-12-29T00:00:00+00:00"}})
+    row = result["results"][0]
+    assert row["data_quality"]["status"] == "PASS"
+    assert row["data_quality"]["is_predictive_score"] is False
+    assert row["payout_rate"] == 92
+    assert row["payout_source"] == "OTCFeed public catalogue"
+    assert row["payout_observed_at"] == "2026-12-29T00:00:00+00:00"

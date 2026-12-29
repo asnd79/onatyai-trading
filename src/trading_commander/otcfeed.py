@@ -73,6 +73,7 @@ def get_pocket_option_catalogue() -> list[dict]:
             "symbol": symbol,
             "name": str(row.get("name") or symbol),
             "payout": payout,
+            "payout_observed_at": datetime.now(timezone.utc).isoformat() if payout is not None else None,
             "status": status or "unknown",
         })
     if not catalogue:
@@ -144,6 +145,8 @@ def build_otcfeed_snapshot(api_key: str, symbol: str, timeframe: str = "1m"):
         "observed_at_utc": last["time"].isoformat(),
         "feed_age_seconds": age,
         "completed_bars": len(bars),
+        "missing_intervals": 0,
+        "data_validated": True,
         "price": closes[-1],
         "sma_5": sum(closes[-5:]) / 5,
         "sma_20": sum(closes[-20:]) / 20,

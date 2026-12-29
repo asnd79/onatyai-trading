@@ -168,7 +168,7 @@ if catalogue and otcfeed_key:
         try:
             selected_symbols = [scan_labels[label] for label in scan_selection]
             with st.spinner("Scanning selected OTC pairs once..."):
-                scan_result = scan_otc_symbols(otcfeed_key, selected_symbols, secondary_api_key=otcfeed_key_2, payout_by_symbol={item["symbol"]: item.get("payout") for item in catalogue})
+                scan_result = scan_otc_symbols(otcfeed_key, selected_symbols, secondary_api_key=otcfeed_key_2, payout_by_symbol={item["symbol"]: {"value": item.get("payout"), "observed_at": item.get("payout_observed_at")} for item in catalogue})
             st.session_state["v2_scan_result"] = scan_result
             for row in scan_result["results"]:
                 if row["decision"] in {"CALL", "PUT"}:
@@ -193,6 +193,10 @@ if catalogue and otcfeed_key:
                 "Error code": row.get("error_code", ""),
                 "Price": row.get("price"),
                 "Feed age (s)": row.get("feed_age_seconds"),
+                "Data quality": row.get("data_quality", {}).get("status", "UNAVAILABLE"),
+                "Quality checks": str(row.get("data_quality", {}).get("checks_passed", 0)) + "/4",
+                "Payout source": row.get("payout_source", "unknown"),
+                "Payout observed at": row.get("payout_observed_at"),
                 "Reason": row["reason"],
             }
             for row in scan_result["results"]
@@ -333,7 +337,7 @@ def _paper_automation_cycle():
         mode = st.session_state.get("entry_mode_choice", "Standard (original)")
         mode_value = "relaxed_test" if str(mode).startswith("Relaxed") else "standard"
         with st.spinner("Paper trading: scanning completed OTC candles..."):
-            result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2, payout_by_symbol={item["symbol"]: item.get("payout") for item in catalogue})
+            result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2, payout_by_symbol={item["symbol"]: {"value": item.get("payout"), "observed_at": item.get("payout_observed_at")} for item in catalogue})
         st.session_state.paper_api_calls += result.get("requests_used", result["requested"])
         has_provider_error = result.get("quota_blocked") or result.get("blocked_or_missing", 0) > 0
         if has_provider_error:
@@ -379,7 +383,7 @@ _paper_automation_cycle()
 if st.session_state.paper_account["trades"]:
     paper_csv = io.StringIO()
     paper_fields = ["id", "symbol", "decision", "entry_price", "entry_time", "stake", "risk_percent",
-                    "payout_rate", "status", "outcome", "exit_price", "exit_time", "pnl"]
+                    "payout_rate", "payout_source", "payout_observed_at", "status", "outcome", "exit_price", "exit_time", "pnl"]
     paper_writer = csv.DictWriter(paper_csv, fieldnames=paper_fields)
     paper_writer.writeheader()
     paper_writer.writerows([{key: trade.get(key) for key in paper_fields} for trade in st.session_state.paper_account["trades"]])

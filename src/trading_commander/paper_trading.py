@@ -24,18 +24,11 @@ def new_paper_account(initial_balance: float = 1000.0) -> dict:
     if not isfinite(initial_balance) or initial_balance <= 0:
         raise ValueError("Initial virtual balance must be a finite positive number.")
     return {
-        "initial_balance": float(initial_balance),
-        "balance": float(initial_balance),
-        "equity_peak": float(initial_balance),
-        "day_start_balance": float(initial_balance),
-        "day": datetime.now(timezone.utc).date().isoformat(),
-        "trades": [],
-        "seen_snapshots": [],
-        "loss_streak": 0,
-        "paused": False,
-        "pause_reason": "",
-        "risk_percent": 1.0,
-        "last_cycle_at": "",
+        "initial_balance": float(initial_balance), "balance": float(initial_balance),
+        "equity_peak": float(initial_balance), "day_start_balance": float(initial_balance),
+        "day": datetime.now(timezone.utc).date().isoformat(), "trades": [],
+        "seen_snapshots": [], "loss_streak": 0, "paused": False,
+        "pause_reason": "", "risk_percent": 1.0, "last_cycle_at": "",
     }
 
 
@@ -97,10 +90,8 @@ def risk_status(account: dict) -> dict:
         account["paused"] = True
         account["pause_reason"] = "Three consecutive virtual losses; safety pause."
     return {
-        "daily_loss_pct": daily_loss * 100,
-        "open_trades": open_count,
-        "risk_percent": adaptive_risk_percent(account),
-        "paused": bool(account["paused"]),
+        "daily_loss_pct": daily_loss * 100, "open_trades": open_count,
+        "risk_percent": adaptive_risk_percent(account), "paused": bool(account["paused"]),
         "pause_reason": account.get("pause_reason", ""),
     }
 
@@ -132,12 +123,7 @@ def settle_due_trades(account: dict, symbol_prices: dict[str, dict]) -> int:
             payout = float(trade["payout_rate"])
         except (KeyError, TypeError, ValueError, OverflowError):
             continue
-        if (
-            exit_time <= entry_time
-            or not all(isfinite(value) for value in (exit_price, entry_price, stake, payout))
-            or exit_price <= 0 or entry_price <= 0 or stake <= 0
-            or not 0 < payout <= 1
-        ):
+        if exit_time <= entry_time or not all(isfinite(value) for value in (exit_price, entry_price, stake, payout)) or exit_price <= 0 or entry_price <= 0 or stake <= 0 or not 0 < payout <= 1:
             continue
         if trade["decision"] == "CALL":
             outcome = "WIN" if exit_price > entry_price else "LOSS" if exit_price < entry_price else "TIE"
@@ -145,10 +131,7 @@ def settle_due_trades(account: dict, symbol_prices: dict[str, dict]) -> int:
             outcome = "WIN" if exit_price < entry_price else "LOSS" if exit_price > entry_price else "TIE"
         pnl = stake * payout if outcome == "WIN" else (-stake if outcome == "LOSS" else 0.0)
         account["balance"] = round(float(account["balance"]) + pnl, 8)
-        trade.update({
-            "status": "CLOSED", "outcome": outcome, "exit_price": exit_price,
-            "exit_time": exit_time.isoformat(), "pnl": round(pnl, 8),
-        })
+        trade.update({"status": "CLOSED", "outcome": outcome, "exit_price": exit_price, "exit_time": exit_time.isoformat(), "pnl": round(pnl, 8)})
         account["equity_peak"] = max(float(account["equity_peak"]), float(account["balance"]))
         account["loss_streak"] = account.get("loss_streak", 0) + 1 if outcome == "LOSS" else 0
         settled += 1
@@ -159,43 +142,35 @@ def settle_due_trades(account: dict, symbol_prices: dict[str, dict]) -> int:
 def open_paper_trades(account: dict, scan_results: list[dict], *, payout_rate: float | None = None) -> int:
     """Open at most one paper position per unique candle, using a verified payout quote."""
     status = risk_status(account)
-    if status["paused"]:
-        return 0
-    opened = 0
-    open_count = status["open_trades"]
-    if open_count >= 3:
+    if status["paused"] or status["open_trades"] >= 3:
         return 0
     if not isinstance(account.get("seen_snapshots"), list):
         account["seen_snapshots"] = []
     if not isinstance(account.get("trades"), list):
         return 0
+    opened = 0
+    open_count = status["open_trades"]
     for row in scan_results:
         if not isinstance(row, dict):
             continue
-        symbol = str(row.get("symbol", ""))
-        decision = row.get("decision")
-        observed_at = row.get("observed_at")
-        price = row.get("price")
+        symbol, decision = str(row.get("symbol", "")), row.get("decision")
+        observed_at, price = row.get("observed_at"), row.get("price")
         if not is_pocket_option_otc(symbol) or decision not in {"CALL", "PUT"} or not observed_at or price is None:
             continue
         snapshot_key = f"{symbol}|{observed_at}"
         if snapshot_key in account["seen_snapshots"]:
             continue
         try:
-            entry_price = float(price)
-            entry_time = _parse_time(str(observed_at))
+            entry_price, entry_time = float(price), _parse_time(str(observed_at))
         except (TypeError, ValueError, OverflowError):
             continue
         if not isfinite(entry_price) or entry_price <= 0:
             continue
-        # Prefer the instrument-specific live payout; an explicit fallback is
-        # allowed only for controlled tests/backward-compatible callers.
         effective_payout = normalize_payout_rate(row.get("payout_rate"))
         if effective_payout is None and payout_rate is not None:
             effective_payout = normalize_payout_rate(payout_rate)
         if effective_payout is None:
             continue
-        # Reserve risk as a percentage of current virtual equity, never martingale.
         risk_pct = adaptive_risk_percent(account)
         stake = round(float(account["balance"]) * risk_pct / 100.0, 2)
         if stake <= 0 or stake > float(account["balance"]) * 0.015:
@@ -204,6 +179,8 @@ def open_paper_trades(account: dict, scan_results: list[dict], *, payout_rate: f
             "id": str(uuid4()), "symbol": symbol, "decision": decision,
             "entry_price": entry_price, "entry_time": entry_time.isoformat(),
             "stake": stake, "risk_percent": risk_pct, "payout_rate": effective_payout,
+            "payout_source": str(row.get("payout_source") or ("explicit test fallback" if payout_rate is not None else "unknown")),
+            "payout_observed_at": row.get("payout_observed_at"),
             "status": "OPEN", "outcome": "PENDING", "exit_price": None,
             "exit_time": "", "pnl": 0.0, "reason": str(row.get("reason", "")),
         })

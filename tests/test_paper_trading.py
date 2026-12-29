@@ -123,3 +123,48 @@ def test_open_paper_trades_skips_non_mapping_rows_and_non_finite_prices():
     ]
     assert open_paper_trades(account, rows) == 0
     assert account["trades"] == []
+
+
+def test_open_trade_captures_payout_provenance():
+    account = new_paper_account()
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    row = {
+        "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
+        "observed_at": now.isoformat(), "payout_rate": 92,
+        "payout_source": "OTCFeed public catalogue",
+        "payout_observed_at": None,
+    }
+    assert open_paper_trades(account, [row]) == 1
+    trade = account["trades"][0]
+    assert trade["payout_rate"] == pytest.approx(0.92)
+    assert trade["payout_source"] == "OTCFeed public catalogue"
+    assert trade["payout_observed_at"] is None
+
+
+def test_settlement_is_idempotent_after_trade_is_closed():
+    account = new_paper_account()
+    entry = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    open_paper_trades(account, [{
+        "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
+        "observed_at": entry.isoformat(), "payout_rate": 0.92,
+    }])
+    later = entry + timedelta(minutes=1)
+    quote = {"po.EURUSD_otc": {"price": 1.11, "observed_at": later.isoformat()}}
+    assert settle_due_trades(account, quote) == 1
+    balance_after_first_settlement = account["balance"]
+    assert settle_due_trades(account, quote) == 0
+    assert account["balance"] == balance_after_first_settlement
+
+
+def test_settlement_continues_for_open_positions_after_safety_pause():
+    account = new_paper_account()
+    entry = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    open_paper_trades(account, [{
+        "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
+        "observed_at": entry.isoformat(), "payout_rate": 0.92,
+    }])
+    account["paused"] = True
+    later = entry + timedelta(minutes=1)
+    assert settle_due_trades(account, {"po.EURUSD_otc": {
+        "price": 1.11, "observed_at": later.isoformat()
+    }}) == 1
