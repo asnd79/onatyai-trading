@@ -220,10 +220,21 @@ def test_otcfeed_api_key(api_key: str, symbol: str) -> dict:
     for row in completed:
         try:
             stamp = int(row["time"])
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            raise FreeFeedError(
+                "The secondary key was accepted, but OTCFeed returned a completed candle with an invalid timestamp."
+            ) from exc
+        try:
+            datetime.fromtimestamp(stamp, timezone.utc)
+        except (OverflowError, OSError, ValueError) as exc:
+            raise FreeFeedError(
+                "The secondary key was accepted, but OTCFeed returned an out-of-range candle timestamp."
+            ) from exc
+        try:
             values = {key: float(row[key]) for key in ("open", "high", "low", "close")}
         except (KeyError, TypeError, ValueError, OverflowError) as exc:
             raise FreeFeedError(
-                "The secondary key was accepted, but OTCFeed returned a completed candle with malformed time/OHLC data."
+                "The secondary key was accepted, but OTCFeed returned malformed OHLC data."
             ) from exc
         if not all(isfinite(value) and value > 0 for value in values.values()):
             raise FreeFeedError(
