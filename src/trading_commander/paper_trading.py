@@ -47,6 +47,8 @@ def migrate_paper_account(account: dict) -> dict:
         raise ValueError("Paper account was created by a newer app version; do not overwrite it.")
 
     migrated = deepcopy(account)
+    if "balance" not in migrated:
+        raise ValueError("Paper account balance is missing; original state was preserved.")
     initial = migrated.get("initial_balance", migrated.get("balance"))
     if isinstance(initial, bool):
         raise ValueError("Paper account initial balance is invalid; original state was preserved.")
@@ -59,9 +61,9 @@ def migrate_paper_account(account: dict) -> dict:
 
     defaults = {
         "initial_balance": initial,
-        "balance": initial,
-        "equity_peak": initial,
-        "day_start_balance": initial,
+        "balance": migrated["balance"],
+        "equity_peak": max(initial, float(migrated["balance"])) if not isinstance(migrated["balance"], bool) else initial,
+        "day_start_balance": migrated["balance"],
         "day": datetime.now(timezone.utc).date().isoformat(),
         "trades": [],
         "seen_snapshots": [],
