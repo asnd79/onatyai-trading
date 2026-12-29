@@ -34,14 +34,43 @@ def test_roi_profit_factor_expectancy_and_break_even():
     assert result["break_even_win_rate"] == pytest.approx(55.5555555)
 
 
+def test_realized_win_loss_economics_and_payout_coverage():
+    rows = [
+        trade("WIN", 9.2, stake=10, payout=.92),
+        trade("WIN", 4.6, stake=5, payout=.92),
+        trade("LOSS", -20, stake=20, payout=None),
+    ]
+    result = performance_summary(rows)
+    assert result["average_win_pnl"] == pytest.approx(6.9)
+    assert result["average_loss_pnl"] == pytest.approx(-20)
+    assert result["average_win_return_pct"] == pytest.approx(92)
+    assert result["average_loss_return_pct"] == pytest.approx(-100)
+    assert result["payout_coverage_pct"] == pytest.approx(200 / 3)
+    assert result["weighted_average_payout"] == pytest.approx(.92)
+    assert result["break_even_win_rate"] == pytest.approx(100 / 1.92)
+    assert result["gross_profit"] == pytest.approx(13.8)
+    assert result["gross_loss"] == pytest.approx(20)
+
+
+def test_weighted_payout_uses_stake_weights_not_simple_average():
+    rows = [
+        trade("WIN", 9.2, stake=10, payout=.92),
+        trade("LOSS", -10, stake=10, payout=.8),
+    ]
+    result = performance_summary(rows)
+    assert result["average_payout"] == pytest.approx(.86)
+    assert result["weighted_average_payout"] == pytest.approx(.86)
+
+
 def test_pair_breakdown_and_small_sample_warning():
     result = performance_summary([trade("WIN", 8), trade("LOSS", -10, "po.GBPUSD_otc")])
     assert set(result["by_symbol"]) == {"po.EURUSD_otc", "po.GBPUSD_otc"}
+    assert result["by_symbol"]["po.EURUSD_otc"]["average_win_pnl"] == pytest.approx(8)
+    assert result["by_symbol"]["po.GBPUSD_otc"]["average_loss_pnl"] == pytest.approx(-10)
     assert "صغيرة" in result["reliability"]
 
 
 def test_max_consecutive_losses_uses_chronological_exit_time():
-    # Account history is newest-first; the statistics must count oldest-to-newest.
     rows = [
         trade("WIN", 8, exit_time="2026-12-29T12:03:00+00:00"),
         trade("LOSS", -10, exit_time="2026-12-29T12:02:00+00:00"),

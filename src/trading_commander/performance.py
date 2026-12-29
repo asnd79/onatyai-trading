@@ -45,6 +45,7 @@ def _chronological(trades: list[dict]) -> list[dict]:
 
 
 def performance_summary(trades: list[dict]) -> dict:
+    """Summarize realized outcomes and payout economics without predictive claims."""
     closed = [t for t in trades if t.get("status") == "CLOSED"
               and t.get("outcome") in {"WIN", "LOSS", "TIE"}
               and t.get("pnl") is not None and t.get("stake") is not None]
@@ -59,8 +60,24 @@ def performance_summary(trades: list[dict]) -> dict:
     gross_profit = sum(max(0.0, p) for p in pnls)
     gross_loss = sum(-min(0.0, p) for p in pnls)
     payouts = [float(t["payout_rate"]) for t in closed if t.get("payout_rate") is not None]
+    payout_stakes = [float(t["stake"]) for t in closed if t.get("payout_rate") is not None]
     avg_payout = sum(payouts) / len(payouts) if payouts else None
-    breakeven = 100 / (1 + avg_payout) if avg_payout and avg_payout > 0 else None
+    weighted_payout = (
+        sum(float(t["stake"]) * float(t["payout_rate"]) for t in closed
+            if t.get("payout_rate") is not None) / sum(payout_stakes)
+        if payout_stakes and sum(payout_stakes) > 0 else None
+    )
+    breakeven = 100 / (1 + weighted_payout) if weighted_payout is not None and weighted_payout > 0 else None
+    average_win_pnl = sum(float(t["pnl"]) for t in wins) / len(wins) if wins else None
+    average_loss_pnl = sum(float(t["pnl"]) for t in losses) / len(losses) if losses else None
+    win_stake = sum(float(t["stake"]) for t in wins)
+    loss_stake = sum(float(t["stake"]) for t in losses)
+    average_win_return_pct = (
+        sum(float(t["pnl"]) for t in wins) / win_stake * 100 if win_stake else None
+    )
+    average_loss_return_pct = (
+        sum(float(t["pnl"]) for t in losses) / loss_stake * 100 if loss_stake else None
+    )
     ci = wilson_interval(len(wins), len(losses))
     win_rate = len(wins) / decided * 100 if decided else None
     if decided < 30:
@@ -80,12 +97,22 @@ def performance_summary(trades: list[dict]) -> dict:
         w = sum(t["outcome"] == "WIN" for t in rows)
         l = sum(t["outcome"] == "LOSS" for t in rows)
         n = w + l
+        symbol_wins = [t for t in rows if t["outcome"] == "WIN"]
+        symbol_losses = [t for t in rows if t["outcome"] == "LOSS"]
         by_symbol[symbol] = {
             "closed": len(rows), "wins": w, "losses": l,
             "ties": sum(t["outcome"] == "TIE" for t in rows),
             "win_rate": w / n * 100 if n else None,
             "win_rate_ci95": wilson_interval(w, l),
             "net_pnl": sum(float(t["pnl"]) for t in rows),
+            "average_win_pnl": (
+                sum(float(t["pnl"]) for t in symbol_wins) / len(symbol_wins)
+                if symbol_wins else None
+            ),
+            "average_loss_pnl": (
+                sum(float(t["pnl"]) for t in symbol_losses) / len(symbol_losses)
+                if symbol_losses else None
+            ),
         }
 
     chronological = _chronological(closed)
@@ -102,10 +129,17 @@ def performance_summary(trades: list[dict]) -> dict:
         "closed": len(closed), "wins": len(wins), "losses": len(losses),
         "ties": len(ties), "decided": decided, "win_rate": win_rate,
         "win_rate_ci95": ci, "net_pnl": net, "total_stake": total_stake,
+        "gross_profit": gross_profit, "gross_loss": gross_loss,
         "roi_pct": net / total_stake * 100 if total_stake else None,
         "profit_factor": gross_profit / gross_loss if gross_loss else None,
         "expectancy_per_trade": net / len(closed) if closed else None,
-        "average_payout": avg_payout, "break_even_win_rate": breakeven,
+        "average_win_pnl": average_win_pnl, "average_loss_pnl": average_loss_pnl,
+        "average_win_return_pct": average_win_return_pct,
+        "average_loss_return_pct": average_loss_return_pct,
+        "average_payout": avg_payout,
+        "payout_coverage_pct": len(payouts) / len(closed) * 100 if closed else None,
+        "weighted_average_payout": weighted_payout,
+        "break_even_win_rate": breakeven,
         "max_consecutive_losses": max_loss_streak,
         "reliability": reliability, "by_symbol": by_symbol,
     }
