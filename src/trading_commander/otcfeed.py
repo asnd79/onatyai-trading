@@ -11,6 +11,7 @@ from trading_commander.free_market_data import FreeFeedError
 from trading_commander.schemas import MarketSnapshot
 
 BASE_URL = "https://otcfeed.com"
+MAX_COMPLETED_CANDLE_AGE_SECONDS = 90
 
 
 def _get_json(path: str, api_key: str = "", params: dict | None = None) -> dict:
@@ -162,7 +163,7 @@ def build_otcfeed_snapshot(api_key: str, symbol: str, timeframe: str = "1m"):
     last = bars[-1]
     last_close_time = last["time"] + timedelta(seconds=60)
     age = (now - last_close_time).total_seconds()
-    if age < -5 or age > 180:
+    if age < -5 or age > MAX_COMPLETED_CANDLE_AGE_SECONDS:
         raise FreeFeedError(f"OTCFeed latest completed candle is stale ({age:.0f}s); signal blocked.")
 
     closes = [bar["close"] for bar in bars]
