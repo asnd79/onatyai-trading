@@ -23,6 +23,8 @@ def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
         return "AUTH ERROR", "AUTHENTICATION_FAILED", False
     if ("http 403" in lowered or "plan does not include" in lowered or "not included in your plan" in lowered or "unavailable on this plan" in lowered or "plan_required" in lowered):
         return "PLAN RESTRICTION", "PLAN_RESTRICTED", False
+    if "candle continuity failure" in lowered:
+        return "DATA RECOVERY", "CANDLE_CONTINUITY_RECOVERY", True
     if any(token in lowered for token in ("timeout", "connection", "urlopen error", "http 5")):
         return "PROVIDER UNAVAILABLE", "PROVIDER_UNAVAILABLE", True
     if any(token in lowered for token in (
@@ -79,7 +81,7 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
             detail = str(exc)
             requests_used += 2 if "secondary key attempt failed" in detail.lower() else 1
             status, error_code, retryable = _classify_provider_error(detail)
-            progress_match = re.search(r"latest continuous segment has\\s+(\\d+)\\s+completed candles \\(minimum\\s+(\\d+)\\)", detail, re.IGNORECASE)
+            progress_match = re.search(r"latest continuous segment has\s+(\d+)\s+completed candles \(minimum\s+(\d+)\)", detail, re.IGNORECASE)
             continuity_progress = ({
                 "available": int(progress_match.group(1)),
                 "required": int(progress_match.group(2)),
