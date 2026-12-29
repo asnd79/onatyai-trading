@@ -13,10 +13,12 @@ def test_call_on_bullish_setup(monkeypatch):
     monkeypatch.setattr("trading_commander.free_engine.build_free_snapshot",lambda symbol:(FakeSnapshot(),f))
     assert analyze_free_mode("EUR/USD")["decision"]=="CALL"
 
-def test_standard_blocks_high_volatility_even_when_direction_is_bullish(monkeypatch):
+def test_standard_uses_volatility_penalty_instead_of_hard_block(monkeypatch):
     f={"sma_5":1.101,"sma_20":1.100,"change_5m_pct":0.04,"rsi_14":58,"change_1m_pct":0.01,"range_14_pct":1.2}
     monkeypatch.setattr("trading_commander.free_engine.build_free_snapshot",lambda symbol:(FakeSnapshot(),f))
-    assert analyze_free_mode("EUR/USD")["decision"] == "NO TRADE"
+    result = analyze_free_mode("EUR/USD")
+    assert result["decision"] == "CALL"
+    assert result["diagnostics"]["volatility_penalty"] > 0
 
 
 from datetime import datetime, timezone
@@ -154,8 +156,9 @@ def test_standard_mode_remains_strict_and_unchanged(monkeypatch):
         lambda key, symbol, timeframe: (Snapshot(), features),
     )
     result = analyze_otcfeed_mode("test-key", "po.AUDCAD_otc")
-    assert result["decision"] == "NO TRADE"
+    assert result["decision"] == "CALL"
     assert result["entry_mode"] == "standard"
+    assert result["diagnostics"]["rules_version"] == "weighted-majority-v2"
 
 
 def test_relaxed_test_mode_blocks_flat_indicators_instead_of_forcing_direction(monkeypatch):
@@ -316,3 +319,43 @@ def test_signal_engine_blocks_rsi_outside_mathematical_bounds(bad_rsi):
     features["rsi_14"] = bad_rsi
     with pytest.raises(FreeFeedError, match="RSI must be between"):
         _evaluate(_SignalSnapshot(), features)
+
+
+def test_weighted_standard_emits_call_with_partial_indicator_alignment():
+    result = _evaluate(_SignalSnapshot(), {
+        "sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": 0.0,
+        "rsi_14": 55, "change_1m_pct": -0.01, "range_14_pct": 0.3,
+    })
+    assert result["decision"] == "CALL"
+    assert result["diagnostics"]["rules_version"] == "weighted-majority-v2"
+
+
+def test_weighted_standard_emits_put_with_partial_indicator_alignment():
+    result = _evaluate(_SignalSnapshot(), {
+        "sma_5": 1.099, "sma_20": 1.100, "change_5m_pct": 0.0,
+        "rsi_14": 45, "change_1m_pct": 0.01, "range_14_pct": 0.3,
+    })
+    assert result["decision"] == "PUT"
+
+
+def test_weighted_standard_does_not_block_signal_at_old_volatility_ceiling():
+    result = _evaluate(_SignalSnapshot(), {
+        "sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": 0.04,
+        "rsi_14": 58, "change_1m_pct": 0.01, "range_14_pct": 1.8,
+    })
+    assert result["decision"] == "CALL"
+    assert result["diagnostics"]["volatility_penalty"] > 0
+
+
+def test_weighted_standard_keeps_flat_market_as_no_trade():
+    result = _evaluate(_SignalSnapshot(), {
+        "sma_5": 1.100, "sma_20": 1.100, "change_5m_pct": 0.0,
+        "rsi_14": 50, "change_1m_pct": 0.0, "range_14_pct": 0.2,
+    })
+    assert result["decision"] == "NO TRADE"
+
+
+def test_weighted_standard_does_not_claim_score_is_probability():
+    result = _evaluate(_SignalSnapshot(), _valid_signal_features())
+    assert result["diagnostics"]["scoring_method"] == "weighted evidence, not probability"
+    assert "not win probabilities" in result["reason"]
