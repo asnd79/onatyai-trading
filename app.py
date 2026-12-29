@@ -362,7 +362,11 @@ def _paper_automation_cycle():
             st.session_state.paper_auto_enabled = False
             st.session_state.paper_last_error = "Provider quota, plan, or data error. Automation stopped safely."
         price_map = {
-            row["symbol"]: {"price": row.get("price"), "observed_at": row.get("observed_at")}
+            row["symbol"]: {
+                "price": row.get("price"),
+                "observed_at": row.get("observed_at"),
+                "candles": row.get("features", {}).get("completed_candle_closes", []),
+            }
             for row in result["results"] if row.get("price") is not None and row.get("observed_at")
         }
         settled = settle_due_trades(account, price_map)
