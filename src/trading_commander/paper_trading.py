@@ -350,6 +350,8 @@ def open_paper_trades(account: dict, scan_results: list[dict], *, payout_rate: f
             "signal_confidence_label": (row.get("signal_confidence") or {}).get("label"),
             "signal_confidence_basis": (row.get("signal_confidence") or {}).get("basis"),
             "signal_rules_version": (row.get("diagnostics") or {}).get("rules_version"),
+            "signal_context": (row.get("signal_confidence") or {}).get("context", {}),
+            "signal_features_at_entry": {key: (row.get("features") or {}).get(key) for key in ("sma_5", "sma_20", "change_5m_pct", "rsi_14", "change_1m_pct", "range_14_pct")},
         })
         account["seen_snapshots"].append(snapshot_key)
         opened += 1
