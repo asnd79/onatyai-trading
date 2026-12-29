@@ -35,8 +35,9 @@ def test_matching_same_instrument_and_candle_is_eligible():
 
 
 def test_price_divergence_fails_closed_without_adjusting_prices():
+    # Keep the broker OHLC internally valid while making its close diverge.
     result = compare_ohlc(
-        quote(), quote("pocket_option", close=1.1015),
+        quote(), quote("pocket_option", high=1.1020, close=1.1015),
         max_price_difference=0.0002,
     )
     assert result.synchronized is False
