@@ -6,7 +6,7 @@ import io
 import streamlit as st
 
 from trading_commander.ai_review import review_signal_with_models
-from trading_commander.free_engine import analyze_otcfeed_mode
+from trading_commander.free_engine import analyze_otcfeed_mode, AUTO_ENTRY_MODE
 from trading_commander.otcfeed import get_pocket_option_catalogue, test_otcfeed_api_key
 from trading_commander.scanner import scan_otc_symbols, next_scan_symbol
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
@@ -234,14 +234,7 @@ if catalogue and otcfeed_key:
 else:
     st.info("The scanner becomes available when the OTCFeed key and instrument catalogue are available.")
 
-entry_mode = st.radio(
-    "Entry conditions",
-    options=["Standard (original)", "Relaxed Entry – TEST"],
-    horizontal=True,
-    help="Standard requires full indicator alignment and lower volatility. Relaxed TEST allows slightly wider RSI/short-term movement and volatility, but still blocks weak or conflicting setups.",
-    key="entry_mode_choice",
-)
-selected_entry_mode = "relaxed_test" if entry_mode.startswith("Relaxed") else "standard"
+st.info("AUTO safety policy: Standard entry rules only. Experimental Relaxed Entry is not eligible for automated paper entries until independently validated on out-of-sample OTC data.")
 
 st.divider()
 st.subheader("Automated Paper Trading • OTC only")
@@ -352,8 +345,8 @@ def _paper_automation_cycle():
     )
     symbols = [symbol_to_scan]
     try:
-        mode = st.session_state.get("entry_mode_choice", "Standard (original)")
-        mode_value = "relaxed_test" if str(mode).startswith("Relaxed") else "standard"
+        # AUTO is permanently pinned to the strict Standard profile; UI/session state cannot relax it.
+        mode_value = AUTO_ENTRY_MODE
         with st.spinner("Paper trading: scanning completed OTC candles..."):
             result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2, payout_by_symbol={item["symbol"]: {"value": item.get("payout"), "observed_at": item.get("payout_observed_at")} for item in catalogue})
         st.session_state.paper_api_calls += result.get("requests_used", result["requested"])
