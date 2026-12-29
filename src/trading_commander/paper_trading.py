@@ -76,7 +76,7 @@ def migrate_paper_account(account: dict) -> dict:
     for key, default in defaults.items():
         migrated.setdefault(key, default)
 
-    for key, allow_zero in (("balance", True), ("equity_peak", False), ("day_start_balance", False)):
+    for key, allow_zero in (("balance", True), ("equity_peak", False), ("day_start_balance", True)):
         value = migrated.get(key)
         if isinstance(value, bool):
             raise ValueError(f"Paper account {key} is invalid; original state was preserved.")
