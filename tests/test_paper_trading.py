@@ -239,3 +239,16 @@ def test_paper_account_migration_rejects_unknown_trade_status():
             "initial_balance": 1000, "balance": 900,
             "trades": [{"id": "x", "status": "PENDING"}],
         })
+
+
+def test_paper_account_migration_preserves_zero_balance_without_reset():
+    from trading_commander.paper_trading import migrate_paper_account
+
+    migrated = migrate_paper_account({
+        "initial_balance": 1000, "balance": 0,
+        "equity_peak": 1000, "day_start_balance": 0,
+        "trades": [], "paused": True,
+    })
+    assert migrated["balance"] == 0
+    assert migrated["day_start_balance"] == 0
+    assert migrated["paused"] is True
