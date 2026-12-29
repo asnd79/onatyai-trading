@@ -280,6 +280,22 @@ else:
         if performance["average_win_return_pct"] is not None and performance["average_loss_return_pct"] is not None else "—"
     ))
     st.caption("Break-even uses stake-weighted observed payout quotes. Payout coverage shows the share of closed trades with a recorded payout.")
+    audit = performance["settlement_audit"]
+    st.markdown("**Stake sizing & settlement integrity audit**")
+    audit_cols = st.columns(4)
+    audit_cols[0].metric("Average winning stake", f'USD {performance["average_win_stake"]:.2f}' if performance["average_win_stake"] is not None else "—")
+    audit_cols[1].metric("Average losing stake", f'USD {performance["average_loss_stake"]:.2f}' if performance["average_loss_stake"] is not None else "—")
+    audit_cols[2].metric("Loss / win stake ratio", f'{performance["loss_to_win_stake_ratio"]:.2f}x' if performance["loss_to_win_stake_ratio"] is not None else "—")
+    audit_cols[3].metric("Settlement checks", f'{audit["consistent"]}/{audit["checked"]} consistent')
+    if performance["average_win_risk_percent"] is not None and performance["average_loss_risk_percent"] is not None:
+        st.caption(f'Average entry risk — wins: {performance["average_win_risk_percent"]:.2f}% • losses: {performance["average_loss_risk_percent"]:.2f}% • unavailable audit rows: {audit["unavailable"]}.')
+    else:
+        st.caption(f'Settlement audit rows unavailable: {audit["unavailable"]}.')
+    if audit["mismatch_count"]:
+        st.error(f'P/L settlement audit found {audit["mismatch_count"]} inconsistent closed trade(s). Review the journal before interpreting performance.')
+        st.dataframe(audit["mismatches"], use_container_width=True, hide_index=True)
+    elif audit["checked"]:
+        st.success("Recorded P/L matches the simulator settlement rules for all auditable closed trades.")
     st.warning(performance["reliability"])
     if performance["by_symbol"]:
         st.markdown("**Performance by OTC pair**")
@@ -294,6 +310,9 @@ else:
                 "Net P/L": f'USD {data["net_pnl"]:.2f}',
                 "Avg win": f'USD {data["average_win_pnl"]:.2f}' if data["average_win_pnl"] is not None else "—",
                 "Avg loss": f'USD {data["average_loss_pnl"]:.2f}' if data["average_loss_pnl"] is not None else "—",
+                "Avg win stake": f'USD {data["average_win_stake"]:.2f}' if data["average_win_stake"] is not None else "—",
+                "Avg loss stake": f'USD {data["average_loss_stake"]:.2f}' if data["average_loss_stake"] is not None else "—",
+                "Loss/win stake": f'{data["loss_to_win_stake_ratio"]:.2f}x' if data["loss_to_win_stake_ratio"] is not None else "—",
             })
         st.dataframe(pair_rows, use_container_width=True, hide_index=True)
 pc1, pc2, pc3, pc4 = st.columns(4)
