@@ -117,10 +117,40 @@ def build_otcfeed_snapshot(api_key: str, symbol: str, timeframe: str = "1m"):
             raise FreeFeedError("OTCFeed returned inconsistent OHLC values.")
         bars.append(bar)
     bars.sort(key=lambda item: item["time"])
-    # Do not silently fill missing minutes; reject discontinuous completed history.
+    # Diagnose duplicate timestamps separately from real gaps. Never synthesize candles.
+    timestamps = [bar["time"] for bar in bars]
+    duplicate_times = sorted({stamp for stamp in timestamps if timestamps.count(stamp) > 1})
+    if duplicate_times:
+        examples = ", ".join(stamp.isoformat() for stamp in duplicate_times[:3])
+        raise FreeFeedError(
+            f"OTCFeed data quality: {symbol}; duplicate completed candle timestamps "
+            f"({len(duplicate_times)} distinct duplicate minute(s)); examples UTC: {examples}. "
+            "Signal blocked; no candles were fabricated."
+        )
+    unaligned = [stamp for stamp in timestamps if stamp.second != 0 or stamp.microsecond != 0]
+    if unaligned:
+        examples = ", ".join(stamp.isoformat() for stamp in unaligned[:3])
+        raise FreeFeedError(
+            f"OTCFeed timestamp alignment issue: {symbol}; {len(unaligned)} completed candle(s) "
+            f"are not aligned to the minute boundary; examples UTC: {examples}. Signal blocked."
+        )
+    gaps = []
     for previous, current in zip(bars, bars[1:]):
-        if (current["time"] - previous["time"]).total_seconds() != 60:
-            raise FreeFeedError("OTCFeed candle history contains missing minutes; signal blocked.")
+        delta = int((current["time"] - previous["time"]).total_seconds())
+        if delta != 60:
+            missing_count = max(0, delta // 60 - 1) if delta > 60 else 0
+            gaps.append((previous["time"], current["time"], delta, missing_count))
+    if gaps:
+        missing_total = sum(item[3] for item in gaps)
+        examples = "; ".join(
+            f"after {prev.isoformat()} before {cur.isoformat()} ({count} missing minute(s), gap {delta}s)"
+            for prev, cur, delta, count in gaps[:3]
+        )
+        raise FreeFeedError(
+            f"OTCFeed candle continuity failure: {symbol}; received {len(bars)} completed candles; "
+            f"{len(gaps)} discontinuity/discontinuities; {missing_total} missing minute(s). "
+            f"Examples UTC: {examples}. Signal blocked; no candles were fabricated."
+        )
     now = datetime.now(timezone.utc)
     last = bars[-1]
     age = (now - last["time"]).total_seconds() - 60
