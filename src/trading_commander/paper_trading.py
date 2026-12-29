@@ -25,7 +25,7 @@ def new_paper_account(initial_balance: float = 1000.0) -> dict:
     if not isfinite(initial_balance) or initial_balance <= 0:
         raise ValueError("Initial virtual balance must be a finite positive number.")
     return {
-        "schema_version": 2, "initial_balance": float(initial_balance), "balance": float(initial_balance),
+        "schema_version": 3, "initial_balance": float(initial_balance), "balance": float(initial_balance),
         "equity_peak": float(initial_balance), "day_start_balance": float(initial_balance),
         "day": datetime.now(timezone.utc).date().isoformat(), "trades": [],
         "seen_snapshots": [], "loss_streak": 0, "paused": False,
@@ -33,7 +33,7 @@ def new_paper_account(initial_balance: float = 1000.0) -> dict:
     }
 
 
-PAPER_ACCOUNT_SCHEMA_VERSION = 2
+PAPER_ACCOUNT_SCHEMA_VERSION = 3
 
 
 def migrate_paper_account(account: dict) -> dict:
@@ -133,9 +133,13 @@ def migrate_paper_account(account: dict) -> dict:
             timestamp = trade.get(field)
             if timestamp:
                 try:
-                    _parse_time(str(timestamp))
+                    parsed_timestamp = _parse_time(str(timestamp))
                 except (TypeError, ValueError, OverflowError) as exc:
                     raise ValueError(f"Paper trade {field} is invalid; original state was preserved.") from exc
+                # Schema v1/v2 stored candle-open timestamps although the entry/exit
+                # prices were completed-candle closes. Shift both to the actual close.
+                if version < 3:
+                    trade[field] = (parsed_timestamp + timedelta(seconds=60)).isoformat()
 
         if status == "CLOSED" and trade.get("outcome") not in {"WIN", "LOSS", "TIE"}:
             raise ValueError("Closed paper trade outcome is invalid; original state was preserved.")
