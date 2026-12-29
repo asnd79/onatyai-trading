@@ -204,3 +204,25 @@ def test_scanner_classifies_invalid_technical_features_as_invalid_market_data(mo
     assert row["decision"] == "INVALID DATA"
     assert row["error_code"] == "INVALID_MARKET_DATA"
     assert row["retryable_on_later_cycle"] is False
+
+
+def test_scanner_classifies_short_contiguous_suffix_as_recoverable_and_reports_progress(monkeypatch):
+    detail = (
+        "OTCFeed candle continuity failure: po.EURUSD_otc; latest continuous segment has "
+        "18 completed candles (minimum 30); received 97; 1 discontinuity; 3 missing minute(s)."
+    )
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", lambda *a, **k: (_ for _ in ()).throw(RuntimeError(detail)))
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"])
+    row = result["results"][0]
+    assert row["decision"] == "DATA RECOVERY"
+    assert row["error_code"] == "CANDLE_CONTINUITY_RECOVERY"
+    assert row["retryable_on_later_cycle"] is True
+    assert row["continuity_progress"] == {"available": 18, "required": 30, "remaining": 12}
+
+
+def test_scanner_does_not_classify_other_invalid_data_as_recoverable(monkeypatch):
+    monkeypatch.setattr(scanner, "analyze_otcfeed_mode", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("OTCFeed returned malformed candle")))
+    result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"])
+    row = result["results"][0]
+    assert row["error_code"] == "INVALID_MARKET_DATA"
+    assert row["retryable_on_later_cycle"] is False
