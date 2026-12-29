@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from math import isfinite
 import json
 from urllib.error import HTTPError, URLError
@@ -155,7 +155,8 @@ def build_otcfeed_snapshot(api_key: str, symbol: str, timeframe: str = "1m"):
         )
     now = datetime.now(timezone.utc)
     last = bars[-1]
-    age = (now - last["time"]).total_seconds() - 60
+    last_close_time = last["time"] + timedelta(seconds=60)
+    age = (now - last_close_time).total_seconds()
     if age < -5 or age > 180:
         raise FreeFeedError(f"OTCFeed latest completed candle is stale ({age:.0f}s); signal blocked.")
 
@@ -174,7 +175,11 @@ def build_otcfeed_snapshot(api_key: str, symbol: str, timeframe: str = "1m"):
         "venue": "pocketoption_otc",
         "timeframe_seconds": 60,
         "is_otc": True,
-        "observed_at_utc": last["time"].isoformat(),
+        "observed_at_utc": last_close_time.isoformat(),
+        "completed_candle_closes": [
+            {"observed_at": (bar["time"] + timedelta(seconds=60)).isoformat(), "close": bar["close"]}
+            for bar in bars
+        ],
         "feed_age_seconds": age,
         "completed_bars": len(bars),
         "missing_intervals": 0,
@@ -189,12 +194,12 @@ def build_otcfeed_snapshot(api_key: str, symbol: str, timeframe: str = "1m"):
         "payout": (payload.get("payout") or {}).get("value") if isinstance(payload.get("payout"), dict) else None,
     }
     snapshot = MarketSnapshot(
-        snapshot_id=f"otcfeed-{symbol}-{int(last['time'].timestamp())}",
+        snapshot_id=f"otcfeed-{symbol}-{int(last_close_time.timestamp())}",
         symbol=symbol,
         asset_class="other",
         price=closes[-1],
         source="OTCFeed Pocket Option OTC (third-party read-only feed)",
-        observed_at=last["time"],
+        observed_at=last_close_time,
         verified=True,
         is_otc=True,
     )
