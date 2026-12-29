@@ -213,3 +213,26 @@ def test_snapshot_blocks_stale_completed_candle_history(monkeypatch):
     monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
     with pytest.raises(FreeFeedError, match="stale"):
         feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
+
+
+
+def test_secondary_key_diagnostic_reports_candle_continuity(monkeypatch):
+    candles = _candles()[-30:]
+    candles.pop(12)
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    result = feed.test_otcfeed_api_key("secondary-test-key", "po.EURUSD_otc")
+    assert result["authenticated"] is True
+    assert result["continuity_valid"] is False
+    assert result["discontinuities"] == 1
+    assert result["missing_minutes"] == 1
+    assert result["duplicate_timestamps"] == 0
+
+
+def test_secondary_key_diagnostic_passes_contiguous_sample(monkeypatch):
+    candles = _candles()[-30:]
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    result = feed.test_otcfeed_api_key("secondary-test-key", "po.EURUSD_otc")
+    assert result["authenticated"] is True
+    assert result["continuity_valid"] is True
+    assert result["missing_minutes"] == 0
+    assert result["ohlc_valid"] is True
