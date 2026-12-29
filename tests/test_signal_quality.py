@@ -51,5 +51,6 @@ def test_feature_contribution_is_direction_adjusted_and_not_causal():
 def test_chronological_validation_refuses_naive_timestamps():
     row = trade(1, "WIN")
     row["entry_time"] = "2026-12-01T10:00:00"
+    row["exit_time"] = "2026-12-01T10:01:00"
     result = analyze_signal_quality([row, trade(2, "LOSS"), trade(3, "WIN")])
     assert result["chronological_validation"]["available"] is False
