@@ -133,6 +133,11 @@ def test_relaxed_test_mode_widens_rsi_and_allows_tiny_counter_move(monkeypatch):
     assert result["entry_mode"] == "relaxed_test"
 
 
+def test_auto_entry_policy_is_pinned_to_standard():
+    from trading_commander.free_engine import AUTO_ENTRY_MODE
+    assert AUTO_ENTRY_MODE == "standard"
+
+
 def test_standard_mode_remains_strict_and_unchanged(monkeypatch):
     from trading_commander.free_engine import analyze_otcfeed_mode
 
