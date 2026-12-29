@@ -61,7 +61,7 @@ def _entry_feature(row, name):
             return "oversold_0_30" if rsi < 30 else "low_30_45" if rsi < 45 else "neutral_45_55" if rsi <= 55 else "high_55_70" if rsi <= 70 else "overbought_70_100"
         except (KeyError, TypeError, ValueError, OverflowError):
             return None
-    return row.get(name)
+    return features.get(name, row.get(name))
 
 
 def _segment_report(rows, field):
