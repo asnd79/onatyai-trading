@@ -10,10 +10,10 @@ A research and paper-trading application for **Pocket Option OTC instruments onl
 - Symbols: only catalogue-listed Pocket Option OTC symbols in the `po.*_otc` format.
 - Signal timeframe: completed 1-minute candles.
 - Manual scanner: up to five unique OTC instruments per run.
-- AUTO: opt-in, session-scoped virtual paper trading. It scans one selected pair per minute in rotation while the app session remains active.
+- AUTO: opt-in, session-scoped virtual paper trading. It scans one selected pair per minute in rotation while the app session remains active. AUTO is pinned to the strict Standard entry profile; experimental relaxed rules cannot be selected for AUTO.
 - AUTO request guard: 15 app-level provider requests per UTC day. A cycle will not start unless at least two requests remain, allowing one primary request and one possible secondary-key attempt after an explicit quota response. This app limit is separate from OTCFeed's own plan limits.
 - Secondary key: `OTCFEED_API_KEY_2` is optional. It is attempted only after an explicit quota/rate-limit response from the primary key; generic authentication errors and plan restrictions do not trigger failover. This does not bypass provider-wide limits.
-- Payout: AUTO opens a virtual trade only when a valid instrument-specific payout quote is available. No universal 92% assumption is used.
+- Payout: AUTO opens a virtual trade only when a valid instrument-specific payout quote is available. No universal 92% assumption is used. Payout observation time is shown only when supplied by the provider; the app never substitutes local retrieval time as provider evidence.
 
 ## Configure Streamlit Secrets
 
