@@ -1,6 +1,8 @@
 """Evidence-based statistics for closed virtual trades; no predictive claims."""
 from __future__ import annotations
+
 from collections import defaultdict
+from datetime import datetime
 from math import sqrt
 
 
@@ -16,6 +18,30 @@ def wilson_interval(wins: int, losses: int, z: float = 1.959963984540054) -> tup
     center = (p + z2 / (2 * n)) / denom
     margin = z * sqrt(p * (1 - p) / n + z2 / (4 * n * n)) / denom
     return max(0.0, (center - margin) * 100), min(100.0, (center + margin) * 100)
+
+
+def _chronological(trades: list[dict]) -> list[dict]:
+    """Order newest-first account history by exit timestamp when available."""
+    indexed = list(enumerate(trades))
+    parsed = []
+    for index, trade in indexed:
+        value = trade.get("exit_time") or trade.get("entry_time")
+        if not value:
+            parsed = []
+            break
+        try:
+            stamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            if stamp.tzinfo is None or stamp.utcoffset() is None:
+                parsed = []
+                break
+            parsed.append((stamp.timestamp(), index, trade))
+        except (TypeError, ValueError, OverflowError, OSError):
+            parsed = []
+            break
+    if parsed and len(parsed) == len(indexed):
+        return [item[2] for item in sorted(parsed, key=lambda item: (item[0], item[1]))]
+    # The paper account inserts newest trades at index zero.
+    return list(reversed(trades))
 
 
 def performance_summary(trades: list[dict]) -> dict:
@@ -45,6 +71,7 @@ def performance_summary(trades: list[dict]) -> dict:
         reliability = "الأداء المرصود أدنى من معدل التعادل التقديري."
     else:
         reliability = "لا توجد أدلة إحصائية كافية لإثبات أفضلية على معدل التعادل."
+
     groups = defaultdict(list)
     for trade in closed:
         groups[str(trade.get("symbol", "UNKNOWN"))].append(trade)
@@ -60,6 +87,17 @@ def performance_summary(trades: list[dict]) -> dict:
             "win_rate_ci95": wilson_interval(w, l),
             "net_pnl": sum(float(t["pnl"]) for t in rows),
         }
+
+    chronological = _chronological(closed)
+    current_streak = 0
+    max_loss_streak = 0
+    for trade in chronological:
+        if trade["outcome"] == "LOSS":
+            current_streak += 1
+            max_loss_streak = max(max_loss_streak, current_streak)
+        elif trade["outcome"] in {"WIN", "TIE"}:
+            current_streak = 0
+
     return {
         "closed": len(closed), "wins": len(wins), "losses": len(losses),
         "ties": len(ties), "decided": decided, "win_rate": win_rate,
@@ -68,5 +106,6 @@ def performance_summary(trades: list[dict]) -> dict:
         "profit_factor": gross_profit / gross_loss if gross_loss else None,
         "expectancy_per_trade": net / len(closed) if closed else None,
         "average_payout": avg_payout, "break_even_win_rate": breakeven,
+        "max_consecutive_losses": max_loss_streak,
         "reliability": reliability, "by_symbol": by_symbol,
     }
