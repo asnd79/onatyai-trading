@@ -186,10 +186,10 @@ def test_scanner_attaches_non_predictive_quality_and_payout_provenance(monkeypat
         }
     monkeypatch.setattr(scanner, "analyze_otcfeed_mode", fake_analyze)
     result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"],
-        payout_by_symbol={"po.EURUSD_otc": {"value": 92, "active": True}})
+        payout_by_symbol={"po.EURUSD_otc": {"value": {"value": 92, "active": True}, "observed_at": "2026-12-29T00:00:00+00:00"}})
     row = result["results"][0]
     assert row["data_quality"]["status"] == "PASS"
     assert row["data_quality"]["is_predictive_score"] is False
     assert row["payout_rate"] == {"value": 92, "active": True}
     assert row["payout_source"] == "OTCFeed public catalogue"
-    assert row["payout_observed_at"] is None
+    assert row["payout_observed_at"] == "2026-12-29T00:00:00+00:00"
