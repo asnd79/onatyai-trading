@@ -216,18 +216,36 @@ def test_otcfeed_api_key(api_key: str, symbol: str) -> dict:
     completed = [row for row in rows if isinstance(row, dict) and row.get("complete") is True]
     if not completed:
         raise FreeFeedError("The key was accepted, but no completed candles were returned.")
-    timestamps = []
+    bars = []
     for row in completed:
         try:
-            timestamps.append(int(row["time"]))
+            stamp = int(row["time"])
         except (KeyError, TypeError, ValueError, OverflowError) as exc:
             raise FreeFeedError(
                 "The secondary key was accepted, but OTCFeed returned a completed candle with an invalid timestamp."
             ) from exc
-    if not timestamps:
-        raise FreeFeedError(
-            "The secondary key was accepted, but no completed candle had a valid timestamp."
-        )
+        try:
+            datetime.fromtimestamp(stamp, timezone.utc)
+        except (OverflowError, OSError, ValueError) as exc:
+            raise FreeFeedError(
+                "The secondary key was accepted, but OTCFeed returned an out-of-range candle timestamp."
+            ) from exc
+        try:
+            values = {key: float(row[key]) for key in ("open", "high", "low", "close")}
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            raise FreeFeedError(
+                "The secondary key was accepted, but OTCFeed returned malformed OHLC data."
+            ) from exc
+        if not all(isfinite(value) and value > 0 for value in values.values()):
+            raise FreeFeedError(
+                "The secondary key was accepted, but OTCFeed returned non-finite or non-positive OHLC values."
+            )
+        if values["high"] < max(values["open"], values["close"], values["low"]) or values["low"] > min(values["open"], values["close"], values["high"]):
+            raise FreeFeedError(
+                "The secondary key was accepted, but OTCFeed returned inconsistent OHLC values."
+            )
+        bars.append((stamp, values))
+    timestamps = [item[0] for item in bars]
     latest = max(timestamps)
     try:
         latest_completed_utc = datetime.fromtimestamp(latest, timezone.utc).isoformat()
@@ -235,10 +253,25 @@ def test_otcfeed_api_key(api_key: str, symbol: str) -> dict:
         raise FreeFeedError(
             "The secondary key was accepted, but OTCFeed returned an out-of-range candle timestamp."
         ) from exc
+    duplicate_count = len(timestamps) - len(set(timestamps))
+    unaligned_count = sum(1 for stamp in timestamps if stamp % 60 != 0)
+    ordered = sorted(set(timestamps))
+    gaps = [
+        (previous, current, max(0, (current - previous) // 60 - 1))
+        for previous, current in zip(ordered, ordered[1:])
+        if current - previous != 60
+    ]
+    missing_minutes = sum(item[2] for item in gaps)
     return {
         "authenticated": True,
         "symbol": symbol,
         "candles_returned": len(rows),
         "completed_candles": len(completed),
         "latest_completed_utc": latest_completed_utc,
+        "duplicate_timestamps": duplicate_count,
+        "unaligned_timestamps": unaligned_count,
+        "discontinuities": len(gaps),
+        "missing_minutes": missing_minutes,
+        "continuity_valid": duplicate_count == 0 and unaligned_count == 0 and not gaps,
+        "ohlc_valid": True,
     }

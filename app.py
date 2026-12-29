@@ -113,6 +113,18 @@ if otcfeed_key_2:
                 f"{diagnostic['completed_candles']} completed candles returned."
             )
             st.caption(f"Latest completed candle: {diagnostic['latest_completed_utc']} UTC")
+            quality_cols = st.columns(4)
+            quality_cols[0].metric("Continuity", "PASS" if diagnostic["continuity_valid"] else "GAP / ISSUE")
+            quality_cols[1].metric("Missing minutes", diagnostic["missing_minutes"])
+            quality_cols[2].metric("Duplicate timestamps", diagnostic["duplicate_timestamps"])
+            quality_cols[3].metric("Unaligned timestamps", diagnostic["unaligned_timestamps"])
+            if not diagnostic["continuity_valid"]:
+                st.warning(
+                    "Secondary key authenticated, but its returned sample is not continuous. "
+                    "Do not use this sample for a signal; no candles were fabricated."
+                )
+            else:
+                st.info("The returned sample passed timestamp continuity checks. This is a limited 30-candle diagnostic, not a full market-history guarantee.")
         except Exception as exc:
             st.error(f"Secondary key test failed: {exc}")
 else:
