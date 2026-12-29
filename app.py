@@ -177,6 +177,8 @@ if "paper_recovery_attempts" not in st.session_state:
     st.session_state.paper_recovery_attempts = 0
 if "paper_recovery_progress" not in st.session_state:
     st.session_state.paper_recovery_progress = None
+if "paper_primary_quota_exhausted" not in st.session_state:
+    st.session_state.paper_primary_quota_exhausted = False
 if "paper_last_cycle_minute" not in st.session_state:
     st.session_state.paper_last_cycle_minute = ""
 
@@ -422,6 +424,10 @@ def _paper_automation_cycle():
         st.session_state.paper_api_day = today
         st.session_state.paper_api_calls = 0
         st.session_state.paper_scan_cursor = 0
+        st.session_state.paper_primary_quota_exhausted = False
+        st.session_state.paper_recovery_symbol = ""
+        st.session_state.paper_recovery_attempts = 0
+        st.session_state.paper_recovery_progress = None
         st.session_state.paper_last_cycle_minute = ""
     cycle_minute = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M")
     # Streamlit may rerun a fragment within the same minute; never spend twice.
@@ -460,9 +466,15 @@ def _paper_automation_cycle():
         # AUTO is permanently pinned to the strict Standard profile; UI/session state cannot relax it.
         mode_value = AUTO_ENTRY_MODE
         with st.spinner("Paper trading: scanning completed OTC candles..."):
-            result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2, payout_by_symbol={item["symbol"]: {"value": item.get("payout"), "observed_at": item.get("payout_observed_at")} for item in catalogue})
+            result = scan_otc_symbols(
+                otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2,
+                payout_by_symbol={item["symbol"]: {"value": item.get("payout"), "observed_at": item.get("payout_observed_at")} for item in catalogue},
+                primary_quota_exhausted=st.session_state.paper_primary_quota_exhausted,
+            )
         st.session_state.paper_api_calls += result.get("requests_used", result["requested"])
         has_provider_error = result.get("quota_blocked") or result.get("blocked_or_missing", 0) > 0
+        if any("primary key quota exhausted" in str(row.get("reason", "")).lower() for row in result.get("results", [])):
+            st.session_state.paper_primary_quota_exhausted = True
         continuity_row = next(
             (row for row in result.get("results", []) if row.get("error_code") == "CANDLE_CONTINUITY_RECOVERY"),
             None,
