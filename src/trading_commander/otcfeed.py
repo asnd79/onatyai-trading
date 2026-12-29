@@ -148,17 +148,27 @@ def build_otcfeed_snapshot(api_key: str, symbol: str, timeframe: str = "1m"):
         if delta != 60:
             missing_count = max(0, delta // 60 - 1) if delta > 60 else 0
             gaps.append((previous["time"], current["time"], delta, missing_count))
+    discarded_pre_gap_bars = 0
     if gaps:
-        missing_total = sum(item[3] for item in gaps)
-        examples = "; ".join(
-            f"after {prev.isoformat()} before {cur.isoformat()} ({count} missing minute(s), gap {delta}s)"
-            for prev, cur, delta, count in gaps[:3]
-        )
-        raise FreeFeedError(
-            f"OTCFeed candle continuity failure: {symbol}; received {len(bars)} completed candles; "
-            f"{len(gaps)} discontinuity/discontinuities; {missing_total} missing minute(s). "
-            f"Examples UTC: {examples}. Signal blocked; no candles were fabricated."
-        )
+        # A gap in older history does not invalidate a sufficiently long, fresh,
+        # contiguous suffix. Restart all rolling indicators after the latest gap;
+        # never bridge the gap or synthesize missing candles.
+        last_gap_current = gaps[-1][1]
+        cut_index = next(i for i, bar in enumerate(bars) if bar["time"] == last_gap_current)
+        discarded_pre_gap_bars = cut_index
+        bars = bars[cut_index:]
+        if len(bars) < 30:
+            missing_total = sum(item[3] for item in gaps)
+            examples = "; ".join(
+                f"after {prev.isoformat()} before {cur.isoformat()} ({count} missing minute(s), gap {delta}s)"
+                for prev, cur, delta, count in gaps[:3]
+            )
+            raise FreeFeedError(
+                f"OTCFeed candle continuity failure: {symbol}; latest continuous segment has "
+                f"{len(bars)} completed candles (minimum 30); received {len(timestamps)}; "
+                f"{len(gaps)} discontinuity/discontinuities; {missing_total} missing minute(s). "
+                f"Examples UTC: {examples}. Signal blocked; no candles were fabricated."
+            )
     now = datetime.now(timezone.utc)
     last = bars[-1]
     last_close_time = last["time"] + timedelta(seconds=60)
@@ -189,6 +199,7 @@ def build_otcfeed_snapshot(api_key: str, symbol: str, timeframe: str = "1m"):
         "feed_age_seconds": age,
         "completed_bars": len(bars),
         "missing_intervals": 0,
+        "discarded_pre_gap_bars": discarded_pre_gap_bars,
         "data_validated": True,
         "price": closes[-1],
         "sma_5": sum(closes[-5:]) / 5,

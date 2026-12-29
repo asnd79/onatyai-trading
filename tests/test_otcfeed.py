@@ -296,3 +296,23 @@ def test_snapshot_blocks_one_minute_feed_older_than_90_seconds(monkeypatch):
     monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
     with pytest.raises(FreeFeedError, match="stale"):
         feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
+
+
+def test_snapshot_uses_fresh_contiguous_suffix_after_older_gap(monkeypatch):
+    candles = _candles()
+    candles.pop(4)  # Leave 35 genuinely consecutive completed candles after the gap.
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    snapshot, features = feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
+    assert snapshot.is_otc is True
+    assert features["completed_bars"] == 35
+    assert features["discarded_pre_gap_bars"] == 4
+    assert features["missing_intervals"] == 0
+    assert len(features["completed_candle_closes"]) == 35
+
+
+def test_snapshot_still_blocks_when_contiguous_suffix_is_too_short(monkeypatch):
+    candles = _candles()
+    candles.pop(35)  # Only four consecutive completed candles remain after this gap.
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    with pytest.raises(FreeFeedError, match="latest continuous segment has 4 completed candles"):
+        feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
