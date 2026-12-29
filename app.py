@@ -22,6 +22,7 @@ from trading_commander.pair_priority import rank_selected_pairs
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
 from trading_commander.paper_trading import PAPER_ACCOUNT_SCHEMA_VERSION, new_paper_account, migrate_paper_account, account_summary, open_paper_trades, settle_due_trades, normalize_payout_rate
 from trading_commander.performance import performance_summary
+from trading_commander.signal_confidence import signal_confidence_index
 from trading_commander.request_budget import PAPER_DAILY_REQUEST_BUDGET, has_auto_request_reserve
 from trading_commander.paper_session import reset_virtual_account_state
 
@@ -435,6 +436,9 @@ def _paper_automation_cycle():
             for row in result["results"] if row.get("price") is not None and row.get("observed_at")
         }
         settled = settle_due_trades(account, price_map)
+        for row in result["results"]:
+            if row.get("decision") in {"CALL", "PUT"}:
+                row["signal_confidence"] = signal_confidence_index(row, account.get("trades", []))
         # A partial/failed scan may settle positions with valid fresh quotes, but must never open new ones.
         opened = 0 if has_provider_error else open_paper_trades(account, result["results"])
         account["last_cycle_at"] = datetime.now(timezone.utc).isoformat()
@@ -450,7 +454,7 @@ def _paper_automation_cycle():
             f'{result["requested"]} data requests • {opened} virtual entries • {settled} settled.'
         )
         st.dataframe([
-            {"Pair": row["symbol"], "Signal": row["decision"], "Price": row.get("price"), "Reason": row["reason"]}
+            {"Pair": row["symbol"], "Signal": row["decision"], "Confidence index": row.get("signal_confidence", {}).get("index"), "Confidence basis": row.get("signal_confidence", {}).get("label", "—"), "Price": row.get("price"), "Reason": row["reason"]}
             for row in result["results"]
         ], use_container_width=True, hide_index=True)
         if account["trades"]:

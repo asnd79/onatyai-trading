@@ -346,6 +346,10 @@ def open_paper_trades(account: dict, scan_results: list[dict], *, payout_rate: f
             "payout_observed_at": row.get("payout_observed_at"),
             "status": "OPEN", "outcome": "PENDING", "exit_price": None,
             "exit_time": "", "pnl": 0.0, "reason": str(row.get("reason", "")),
+            "signal_confidence_index": (row.get("signal_confidence") or {}).get("index"),
+            "signal_confidence_label": (row.get("signal_confidence") or {}).get("label"),
+            "signal_confidence_basis": (row.get("signal_confidence") or {}).get("basis"),
+            "signal_rules_version": (row.get("diagnostics") or {}).get("rules_version"),
         })
         account["seen_snapshots"].append(snapshot_key)
         opened += 1
