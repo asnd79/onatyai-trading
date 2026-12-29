@@ -383,7 +383,7 @@ _paper_automation_cycle()
 if st.session_state.paper_account["trades"]:
     paper_csv = io.StringIO()
     paper_fields = ["id", "symbol", "decision", "entry_price", "entry_time", "stake", "risk_percent",
-                    "payout_rate", "status", "outcome", "exit_price", "exit_time", "pnl"]
+                    "payout_rate", "payout_source", "payout_observed_at", "status", "outcome", "exit_price", "exit_time", "pnl"]
     paper_writer = csv.DictWriter(paper_csv, fieldnames=paper_fields)
     paper_writer.writeheader()
     paper_writer.writerows([{key: trade.get(key) for key in paper_fields} for trade in st.session_state.paper_account["trades"]])
