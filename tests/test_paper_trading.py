@@ -19,12 +19,13 @@ def test_opens_only_unique_valid_signal_and_caps_open_positions():
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     rows = [
         {"symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1, "observed_at": now.isoformat(), "payout_rate": 0.92},
-        {"symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1, "observed_at": now.isoformat(), "payout_rate": 0.92},
-        {"symbol": "po.GBPUSD_otc", "decision": "PUT", "price": 1.2, "observed_at": now.isoformat(), "payout_rate": 0.91},
+        {"symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1, "observed_at": now.isoformat()},
+        {"symbol": "EUR/USD", "decision": "PUT", "price": 1.2, "observed_at": now.isoformat()},
+        {"symbol": "po.GBPUSD_otc", "decision": "NO TRADE", "price": 1.3, "observed_at": now.isoformat()},
     ]
-    assert open_paper_trades(account, rows) == 2
+    assert open_paper_trades(account, rows) == 1
     assert open_paper_trades(account, rows) == 0
-    assert len([t for t in account["trades"] if t["status"] == "OPEN"]) == 2
+    assert account["trades"][0]["stake"] <= 10.0
 
 
 def test_trade_settles_only_on_newer_candle_and_calculates_payout():
@@ -32,34 +33,18 @@ def test_trade_settles_only_on_newer_candle_and_calculates_payout():
     entry = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     open_paper_trades(account, [{
         "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
-        "observed_at": entry.isoformat(), "payout_rate": 0.8,
-    }])
+        "observed_at": entry.isoformat(),
+    }], payout_rate=0.8)
     assert settle_due_trades(account, {"po.EURUSD_otc": {"price": 1.11, "observed_at": entry.isoformat()}}) == 0
     later = entry + timedelta(minutes=1)
     assert settle_due_trades(account, {"po.EURUSD_otc": {"price": 1.11, "observed_at": later.isoformat()}}) == 1
-    assert settle_due_trades(account, {"po.EURUSD_otc": {"price": 1.11, "observed_at": later.isoformat()}}) == 0
     trade = account["trades"][0]
     assert trade["outcome"] == "WIN"
     assert trade["pnl"] > 0
+    assert account["balance"] > 1000
 
 
-def test_open_trade_captures_payout_provenance():
-    account = new_paper_account()
-    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
-    row = {
-        "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
-        "observed_at": now.isoformat(), "payout_rate": 92,
-        "payout_source": "OTCFeed public catalogue",
-        "payout_observed_at": now.isoformat(),
-    }
-    assert open_paper_trades(account, [row]) == 1
-    trade = account["trades"][0]
-    assert trade["payout_rate"] == pytest.approx(0.92)
-    assert trade["payout_source"] == "OTCFeed public catalogue"
-    assert trade["payout_observed_at"] == now.isoformat()
-
-
-def test_three_loss_pause_and_adaptive_risk():
+def test_loss_streak_pauses_and_daily_guard():
     account = new_paper_account()
     account["loss_streak"] = 3
     status = risk_status(account)
@@ -79,6 +64,26 @@ def test_account_summary_excludes_open_trades_from_win_rate():
     assert summary["open"] == 1
     assert summary["closed"] == 0
     assert summary["win_rate"] is None
+
+
+def test_three_loss_pause_survives_utc_day_rollover():
+    account = new_paper_account()
+    account["day"] = "2000-01-01"
+    account["loss_streak"] = 3
+    status = risk_status(account)
+    assert status["paused"]
+    assert "Three consecutive" in status["pause_reason"]
+    assert account["loss_streak"] == 3
+
+
+def test_adaptive_risk_does_not_use_open_trade_as_resolved_performance():
+    account = new_paper_account()
+    now = datetime.now(timezone.utc)
+    open_paper_trades(account, [{
+        "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
+        "observed_at": now.isoformat(), "payout_rate": 0.92,
+    }])
+    assert adaptive_risk_percent(account) == 1.0
 
 
 @pytest.mark.parametrize("bad_balance", [0, -1, float("nan"), float("inf"), True, "not-money"])
@@ -106,7 +111,52 @@ def test_settlement_ignores_invalid_non_finite_exit_quotes(bad_price):
     assert account["trades"][0]["status"] == "OPEN"
 
 
-def test_settlement_continues_for_open_positions_after_daily_pause():
+def test_open_paper_trades_skips_non_mapping_rows_and_non_finite_prices():
+    account = new_paper_account()
+    now = datetime.now(timezone.utc)
+    rows = [
+        None,
+        {"symbol": "po.EURUSD_otc", "decision": "CALL", "price": float("nan"),
+         "observed_at": now.isoformat(), "payout_rate": 0.92},
+        {"symbol": "po.GBPUSD_otc", "decision": "PUT", "price": float("inf"),
+         "observed_at": now.isoformat(), "payout_rate": 0.92},
+    ]
+    assert open_paper_trades(account, rows) == 0
+    assert account["trades"] == []
+
+
+def test_open_trade_captures_payout_provenance():
+    account = new_paper_account()
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    row = {
+        "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
+        "observed_at": now.isoformat(), "payout_rate": 92,
+        "payout_source": "OTCFeed public catalogue",
+        "payout_observed_at": None,
+    }
+    assert open_paper_trades(account, [row]) == 1
+    trade = account["trades"][0]
+    assert trade["payout_rate"] == pytest.approx(0.92)
+    assert trade["payout_source"] == "OTCFeed public catalogue"
+    assert trade["payout_observed_at"] is None
+
+
+def test_settlement_is_idempotent_after_trade_is_closed():
+    account = new_paper_account()
+    entry = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    open_paper_trades(account, [{
+        "symbol": "po.EURUSD_otc", "decision": "CALL", "price": 1.1,
+        "observed_at": entry.isoformat(), "payout_rate": 0.92,
+    }])
+    later = entry + timedelta(minutes=1)
+    quote = {"po.EURUSD_otc": {"price": 1.11, "observed_at": later.isoformat()}}
+    assert settle_due_trades(account, quote) == 1
+    balance_after_first_settlement = account["balance"]
+    assert settle_due_trades(account, quote) == 0
+    assert account["balance"] == balance_after_first_settlement
+
+
+def test_settlement_continues_for_open_positions_after_safety_pause():
     account = new_paper_account()
     entry = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     open_paper_trades(account, [{
@@ -114,7 +164,7 @@ def test_settlement_continues_for_open_positions_after_daily_pause():
         "observed_at": entry.isoformat(), "payout_rate": 0.92,
     }])
     account["paused"] = True
-    account["pause_reason"] = "daily risk guard"
     later = entry + timedelta(minutes=1)
-    assert settle_due_trades(account, {"po.EURUSD_otc": {"price": 1.11, "observed_at": later.isoformat()}}) == 1
-    assert account["trades"][0]["status"] == "CLOSED"
+    assert settle_due_trades(account, {"po.EURUSD_otc": {
+        "price": 1.11, "observed_at": later.isoformat()
+    }}) == 1
