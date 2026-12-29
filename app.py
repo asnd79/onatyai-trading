@@ -17,7 +17,8 @@ import streamlit as st
 from trading_commander.ai_review import review_signal_with_models
 from trading_commander.free_engine import analyze_otcfeed_mode, AUTO_ENTRY_MODE
 from trading_commander.otcfeed import get_pocket_option_catalogue, test_otcfeed_api_key
-from trading_commander.scanner import scan_otc_symbols, next_scan_symbol
+from trading_commander.scanner import scan_otc_symbols
+from trading_commander.pair_priority import rank_selected_pairs
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
 from trading_commander.paper_trading import PAPER_ACCOUNT_SCHEMA_VERSION, new_paper_account, migrate_paper_account, account_summary, open_paper_trades, settle_due_trades, normalize_payout_rate
 from trading_commander.performance import performance_summary
@@ -250,7 +251,7 @@ st.subheader("Automated Paper Trading • OTC only")
 st.caption(
     f"Automatic virtual entries and settlement while this browser session remains active. "
     f"The app-level safety budget is {PAPER_DAILY_REQUEST_BUDGET} provider requests per UTC day; "
-    "OTCFeed may impose lower account/plan limits. One selected pair is checked per minute in rotation."
+    "OTCFeed may impose lower account/plan limits. One pair is checked per minute; history-based priority rotates through all selected pairs."
 )
 paper_status = account_summary(st.session_state.paper_account)
 performance = performance_summary(st.session_state.paper_account["trades"])
@@ -315,6 +316,32 @@ else:
                 "Loss/win stake": f'{data["loss_to_win_stake_ratio"]:.2f}x' if data["loss_to_win_stake_ratio"] is not None else "—",
             })
         st.dataframe(pair_rows, use_container_width=True, hide_index=True)
+priority_labels = {
+    f'{item["name"]} — {item["symbol"]}': item["symbol"]
+    for item in catalogue
+}
+priority_selected = st.session_state.get("v2_scan_selection", [])
+priority_symbols = list(dict.fromkeys(priority_labels[label] for label in priority_selected if label in priority_labels))
+if priority_symbols:
+    priority_view = rank_selected_pairs(priority_symbols, st.session_state.paper_account.get("trades", []))
+    st.markdown("**Smart Pair Priority • AUTO scan order**")
+    st.caption(
+        f'{priority_view["ranked_count"]} pair(s) evidence-ranked from at least '
+        f'{priority_view["min_decisions"]} closed WIN/LOSS trades with payout coverage; '
+        f'{priority_view["exploration_count"]} pair(s) remain in fair exploration. '
+        "This is historical ordering, not a predicted win probability or a live signal."
+    )
+    st.dataframe([{
+        "Priority": row["priority"], "Pair": row["symbol"], "Status": row["status"],
+        "Closed W/L": f'{row["wins"]}/{row["losses"]}',
+        "Win rate": f'{row["win_rate_pct"]:.1f}%' if row["win_rate_pct"] is not None else "—",
+        "Wilson lower bound": f'{row["wilson_lower_pct"]:.1f}%' if row["wilson_lower_pct"] is not None else "—",
+        "Break-even": f'{row["break_even_pct"]:.1f}%' if row["break_even_pct"] is not None else "—",
+        "Conservative edge": f'{row["conservative_edge_pct"]:+.1f} pp' if row["conservative_edge_pct"] is not None else "—",
+        "Net ROI": f'{row["net_roi_pct"]:+.2f}%' if row["net_roi_pct"] is not None else "—",
+        "Payout coverage": f'{row["payout_coverage_pct"]:.0f}%',
+    } for row in priority_view["rows"]], use_container_width=True, hide_index=True)
+
 pc1, pc2, pc3, pc4 = st.columns(4)
 pc1.metric("Virtual balance", f'${paper_status["balance"]:.2f}')
 pc2.metric("Closed trades", paper_status["closed"])
@@ -381,10 +408,13 @@ def _paper_automation_cycle():
         st.session_state.paper_auto_enabled = False
         st.warning("Choose at least one OTC instrument in the V2 scanner to enable automation.")
         return
-    # Rotate one pair per minute rather than querying all selected pairs every cycle.
-    symbol_to_scan, st.session_state.paper_scan_cursor = next_scan_symbol(
-        available_symbols, st.session_state.paper_scan_cursor
-    )
+    # Rank locally from closed paper history, then rotate through the ordered list.
+    # This adds zero provider requests and preserves one-pair-per-cycle economics.
+    priority = rank_selected_pairs(available_symbols, account.get("trades", []))
+    ordered_symbols = priority["ordered_symbols"]
+    cursor = int(st.session_state.paper_scan_cursor) % len(ordered_symbols)
+    symbol_to_scan = ordered_symbols[cursor]
+    st.session_state.paper_scan_cursor = (cursor + 1) % len(ordered_symbols)
     symbols = [symbol_to_scan]
     try:
         # AUTO is permanently pinned to the strict Standard profile; UI/session state cannot relax it.
