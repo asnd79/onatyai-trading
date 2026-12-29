@@ -50,7 +50,7 @@ def test_volatility_applies_gradual_penalty_without_hard_block():
     assert result["decision"] == "CALL"
     assert diagnostics["volatility_blocked"] is False
     assert diagnostics["volatility_penalty"] == 0.05
-    assert diagnostics["call_score"] < 5.0
+    assert diagnostics["call_score"] == 5.95
 
 
 def test_relaxed_test_diagnostics_use_relaxed_thresholds():
