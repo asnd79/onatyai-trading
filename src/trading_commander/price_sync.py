@@ -1,0 +1,104 @@
+"""Fail-closed comparison of same-instrument OHLC quotes from independent venues.
+
+This module does not transform prices or infer broker fills. Callers must supply
+quotes captured from authorized sources and an explicit canonical instrument ID.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import math
+from typing import Mapping
+
+
+_PRICE_FIELDS = ("open", "high", "low", "close")
+
+
+class PriceSyncError(ValueError):
+    """Raised when quote inputs are malformed or not comparable."""
+
+
+@dataclass(frozen=True)
+class OHLCQuote:
+    instrument: str
+    venue: str
+    timestamp: datetime
+    open: float
+    high: float
+    low: float
+    close: float
+
+    def validated(self) -> "OHLCQuote":
+        if not self.instrument.strip() or not self.venue.strip():
+            raise PriceSyncError("instrument and venue are required")
+        if self.timestamp.tzinfo is None or self.timestamp.utcoffset() is None:
+            raise PriceSyncError("timestamp must be timezone-aware")
+        values = {name: float(getattr(self, name)) for name in _PRICE_FIELDS}
+        if not all(math.isfinite(value) and value > 0 for value in values.values()):
+            raise PriceSyncError("OHLC prices must be finite and positive")
+        if values["high"] < max(values["open"], values["close"], values["low"]):
+            raise PriceSyncError("high is inconsistent with OHLC")
+        if values["low"] > min(values["open"], values["close"], values["high"]):
+            raise PriceSyncError("low is inconsistent with OHLC")
+        return self
+
+
+@dataclass(frozen=True)
+class PriceSyncResult:
+    comparable: bool
+    synchronized: bool
+    eligible_for_signal: bool
+    reason: str
+    timestamp_delta_ms: float | None
+    price_differences: Mapping[str, float]
+    max_absolute_difference: float | None
+
+
+def compare_ohlc(
+    source: OHLCQuote,
+    broker: OHLCQuote,
+    *,
+    max_price_difference: float,
+    max_timestamp_difference_ms: float = 1000.0,
+) -> PriceSyncResult:
+    """Compare two quotes for the same canonical instrument and candle.
+
+    Thresholds are explicit caller policy in quote-price units and milliseconds.
+    No calibration, offset correction, interpolation, or synthetic candle filling
+    is performed. A successful comparison means only that supplied observations
+    passed these configured parity checks; it does not prove executable fill parity.
+    """
+    source.validated()
+    broker.validated()
+    if not math.isfinite(max_price_difference) or max_price_difference < 0:
+        raise PriceSyncError("max_price_difference must be finite and non-negative")
+    if not math.isfinite(max_timestamp_difference_ms) or max_timestamp_difference_ms < 0:
+        raise PriceSyncError("max_timestamp_difference_ms must be finite and non-negative")
+
+    if source.instrument.strip().casefold() != broker.instrument.strip().casefold():
+        return PriceSyncResult(False, False, False, "instrument_mismatch", None, {}, None)
+
+    source_time = source.timestamp.astimezone(timezone.utc)
+    broker_time = broker.timestamp.astimezone(timezone.utc)
+    timestamp_delta_ms = abs((source_time - broker_time).total_seconds() * 1000)
+    if timestamp_delta_ms > max_timestamp_difference_ms:
+        return PriceSyncResult(
+            True, False, False, "candle_timestamp_mismatch",
+            timestamp_delta_ms, {}, None,
+        )
+
+    differences = {
+        field: abs(float(getattr(source, field)) - float(getattr(broker, field)))
+        for field in _PRICE_FIELDS
+    }
+    maximum = max(differences.values())
+    synchronized = maximum <= max_price_difference
+    return PriceSyncResult(
+        True,
+        synchronized,
+        synchronized,
+        "within_tolerance" if synchronized else "price_divergence",
+        timestamp_delta_ms,
+        differences,
+        maximum,
+    )
