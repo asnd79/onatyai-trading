@@ -10,7 +10,7 @@ from trading_commander.free_engine import analyze_otcfeed_mode
 from trading_commander.otcfeed import get_pocket_option_catalogue, test_otcfeed_api_key
 from trading_commander.scanner import scan_otc_symbols, next_scan_symbol
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
-from trading_commander.paper_trading import new_paper_account, migrate_paper_account, account_summary, open_paper_trades, settle_due_trades, normalize_payout_rate
+from trading_commander.paper_trading import PAPER_ACCOUNT_SCHEMA_VERSION, new_paper_account, migrate_paper_account, account_summary, open_paper_trades, settle_due_trades, normalize_payout_rate
 from trading_commander.performance import performance_summary
 from trading_commander.request_budget import PAPER_DAILY_REQUEST_BUDGET, has_auto_request_reserve
 from trading_commander.paper_session import reset_virtual_account_state
@@ -131,7 +131,7 @@ if "signal_journal" not in st.session_state:
     st.session_state.signal_journal = []
 if "paper_account" not in st.session_state:
     st.session_state.paper_account = new_paper_account(1000.0)
-elif st.session_state.paper_account.get("schema_version") != 2:
+elif st.session_state.paper_account.get("schema_version") != PAPER_ACCOUNT_SCHEMA_VERSION:
     try:
         st.session_state.paper_account = migrate_paper_account(st.session_state.paper_account)
     except ValueError as exc:
