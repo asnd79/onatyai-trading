@@ -34,13 +34,15 @@ def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
 
 def _payout_provenance(symbol: str, analysis: dict, payout_by_symbol: dict | None) -> dict:
     catalogue_quote = (payout_by_symbol or {}).get(symbol)
+    catalogue_value = catalogue_quote.get("value") if isinstance(catalogue_quote, dict) and "value" in catalogue_quote else catalogue_quote
     analysis_quote = analysis.get("features", {}).get("payout")
-    value = analysis_quote if analysis_quote is not None else catalogue_quote
-    source = "OTCFeed candle response" if analysis_quote is not None else "OTCFeed public catalogue" if catalogue_quote is not None else "unavailable"
+    value = analysis_quote if analysis_quote is not None else catalogue_value
+    source = "OTCFeed candle response" if analysis_quote is not None else "OTCFeed public catalogue" if catalogue_value is not None else "unavailable"
+    observed_at = catalogue_quote.get("observed_at") if analysis_quote is None and isinstance(catalogue_quote, dict) else None
     return {
         "payout_rate": value,
         "payout_source": source,
-        "payout_observed_at": analysis.get("snapshot", {}).get("observed_at") if analysis_quote is not None else None,
+        "payout_observed_at": observed_at,
     }
 
 
