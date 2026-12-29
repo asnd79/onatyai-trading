@@ -1,5 +1,14 @@
 from __future__ import annotations
 
+# Streamlit Cloud may execute app.py without installing this src-layout package.
+# Add the repository's src directory before importing trading_commander modules.
+from pathlib import Path
+import sys
+
+_SRC_DIR = str(Path(__file__).resolve().parent / "src")
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+
 from datetime import datetime, timezone
 import csv
 import io
