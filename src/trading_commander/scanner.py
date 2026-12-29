@@ -1,13 +1,17 @@
 """Bounded, manual OTC market scanner for the V2 research workflow."""
 from __future__ import annotations
 from collections import Counter
+from datetime import datetime, timezone
+from trading_commander.data_quality import build_data_quality
 from trading_commander.free_engine import analyze_otcfeed_mode
 
 MAX_SCAN_SYMBOLS = 5
 
+
 def _quota_error(detail: str) -> bool:
     lowered = detail.lower()
     return ("http 429" in lowered or "daily request or instrument limit reached" in lowered or "quota exceeded" in lowered or "quota exhausted" in lowered or "charts a day" in lowered or "today you opened" in lowered)
+
 
 def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
     """Return a stable category/code and whether a later cycle may retry."""
@@ -28,6 +32,18 @@ def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
     return "NO DATA", "UNKNOWN_PROVIDER_ERROR", False
 
 
+def _payout_provenance(symbol: str, analysis: dict, payout_by_symbol: dict | None) -> dict:
+    catalogue_quote = (payout_by_symbol or {}).get(symbol)
+    analysis_quote = analysis.get("features", {}).get("payout")
+    value = analysis_quote if analysis_quote is not None else catalogue_quote
+    source = "OTCFeed candle response" if analysis_quote is not None else "OTCFeed public catalogue" if catalogue_quote is not None else "unavailable"
+    return {
+        "payout_rate": value,
+        "payout_source": source,
+        "payout_observed_at": datetime.now(timezone.utc).isoformat() if value is not None else None,
+    }
+
+
 def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standard", secondary_api_key: str = "", payout_by_symbol: dict | None = None) -> dict:
     """Scan at most five OTC symbols; secondary key is attempted once after primary HTTP 429."""
     if not api_key or not api_key.strip():
@@ -45,11 +61,14 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
         try:
             analysis = analyze_otcfeed_mode(api_key, symbol, entry_mode=entry_mode, secondary_api_key=secondary_api_key)
             requests_used += analysis.get("provider_requests", 1)
+            features = analysis.get("features", {})
+            payout = _payout_provenance(symbol, analysis, payout_by_symbol)
             results.append({
                 "symbol": symbol, "decision": analysis["decision"], "reason": analysis["reason"],
                 "price": analysis["snapshot"]["price"], "observed_at": analysis["snapshot"]["observed_at"],
-                "feed_age_seconds": analysis["features"]["feed_age_seconds"], "features": analysis["features"],
-                "payout_rate": ((payout_by_symbol or {}).get(symbol) if (payout_by_symbol or {}).get(symbol) is not None else analysis["features"].get("payout")),
+                "feed_age_seconds": features["feed_age_seconds"], "features": features,
+                **payout,
+                "data_quality": build_data_quality(features),
                 "data_source_key": analysis.get("data_source_key", "primary"),
                 "provider_requests": analysis.get("provider_requests", 1),
             })
@@ -61,6 +80,7 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
                 "symbol": symbol, "decision": status, "reason": detail,
                 "error_code": error_code, "error_category": status,
                 "retryable_on_later_cycle": retryable,
+                "data_quality": {"status": "UNAVAILABLE", "is_predictive_score": False},
             })
     ranked = sorted(results, key=lambda row: (row["decision"] not in {"CALL", "PUT"}, row.get("feed_age_seconds", float("inf"))))
     no_trade = Counter(row["reason"] for row in results if row["decision"] == "NO TRADE")
