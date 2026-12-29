@@ -11,7 +11,7 @@ A research and paper-trading application for **Pocket Option OTC instruments onl
 - Signal timeframe: completed 1-minute candles.
 - Manual scanner: up to five unique OTC instruments per run.
 - AUTO: opt-in, session-scoped virtual paper trading. It scans one selected pair per minute in rotation while the app session remains active. AUTO is pinned to the strict Standard entry profile; experimental relaxed rules cannot be selected for AUTO.
-- AUTO request guard: 15 app-level provider requests per UTC day. A cycle will not start unless at least two requests remain, allowing one primary request and one possible secondary-key attempt after an explicit quota response. This app limit is separate from OTCFeed's own plan limits.
+- AUTO request guard: 40 app-level provider requests per UTC day, retaining a two-request reserve for quota-only secondary-key failover. This remains below the documented 50-request free allowance and does not override provider-specific pair/chart limits. A cycle will not start unless at least two requests remain, allowing one primary request and one possible secondary-key attempt after an explicit quota response. This app limit is separate from OTCFeed's own plan limits.
 - Secondary key: `OTCFEED_API_KEY_2` is optional. It is attempted only after an explicit quota/rate-limit response from the primary key; generic authentication errors and plan restrictions do not trigger failover. This does not bypass provider-wide limits.
 - Payout: AUTO opens a virtual trade only when a valid instrument-specific payout quote is available. No universal 92% assumption is used. Payout observation time is shown only when supplied by the provider; the app never substitutes local retrieval time as provider evidence.
 
@@ -94,5 +94,5 @@ The dashboard reports descriptive statistics from settled virtual trades, includ
 - AUTO runs only while the Streamlit browser session remains active; it is not a continuously hosted trading daemon.
 - Streamlit Community Cloud may sleep or restart.
 - Session-state trade history may not survive app restarts or new sessions. Export records when needed.
-- The app-level 15-request guard is not a promise of OTCFeed availability; provider limits can stop scans earlier.
+- The app-level 40-request guard is not a promise of OTCFeed availability; provider limits can stop scans earlier.
 - No verified profitability, broker execution accuracy, or fixed win rate is claimed. Use Demo / virtual mode only.
