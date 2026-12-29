@@ -197,7 +197,7 @@ def test_scanner_attaches_non_predictive_quality_and_payout_provenance(monkeypat
 
 def test_scanner_classifies_invalid_technical_features_as_invalid_market_data(monkeypatch):
     def invalid(*args, **kwargs):
-        raise scanner.FreeFeedError("Signal feature validation failed: RSI must be finite.")
+        raise RuntimeError("Signal feature validation failed: RSI must be finite.")
     monkeypatch.setattr(scanner, "analyze_otcfeed_mode", invalid)
     result = scanner.scan_otc_symbols("secret", ["po.EURUSD_otc"])
     row = result["results"][0]
