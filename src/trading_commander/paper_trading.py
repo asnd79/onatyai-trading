@@ -91,10 +91,57 @@ def migrate_paper_account(account: dict) -> dict:
     trades = migrated.get("trades")
     if not isinstance(trades, list) or any(not isinstance(trade, dict) for trade in trades):
         raise ValueError("Paper trade history is malformed; original state was preserved.")
+    seen_trade_ids = set()
     for trade in trades:
         status = trade.get("status")
         if status not in {"OPEN", "CLOSED"}:
             raise ValueError("Paper trade status is invalid; original state was preserved.")
+
+        trade_id = trade.get("id")
+        if trade_id is not None:
+            if not isinstance(trade_id, str) or not trade_id.strip() or trade_id in seen_trade_ids:
+                raise ValueError("Paper trade identifier is invalid or duplicated; original state was preserved.")
+            seen_trade_ids.add(trade_id)
+
+        decision = trade.get("decision")
+        if decision is not None and decision not in {"CALL", "PUT"}:
+            raise ValueError("Paper trade direction is invalid; original state was preserved.")
+
+        for field in ("entry_price", "stake", "risk_percent", "payout_rate", "exit_price", "pnl"):
+            if field not in trade or trade[field] is None:
+                continue
+            value = trade[field]
+            if isinstance(value, bool):
+                raise ValueError(f"Paper trade {field} is invalid; original state was preserved.")
+            try:
+                value = float(value)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError(f"Paper trade {field} is invalid; original state was preserved.") from exc
+            if not isfinite(value):
+                raise ValueError(f"Paper trade {field} is invalid; original state was preserved.")
+            if field in {"entry_price", "stake", "exit_price"} and value <= 0:
+                raise ValueError(f"Paper trade {field} must be positive; original state was preserved.")
+            if field == "risk_percent" and not 0 < value <= 1:
+                raise ValueError("Paper trade risk_percent is outside the supported range; original state was preserved.")
+            if field == "payout_rate":
+                if not 0 < value <= 100:
+                    raise ValueError("Paper trade payout_rate is outside the supported range; original state was preserved.")
+                value = value / 100.0 if value > 1 else value
+            trade[field] = value
+
+        for field in ("entry_time", "exit_time"):
+            timestamp = trade.get(field)
+            if timestamp:
+                try:
+                    _parse_time(str(timestamp))
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise ValueError(f"Paper trade {field} is invalid; original state was preserved.") from exc
+
+        if status == "CLOSED" and trade.get("outcome") not in {"WIN", "LOSS", "TIE"}:
+            raise ValueError("Closed paper trade outcome is invalid; original state was preserved.")
+        if status == "OPEN" and trade.get("outcome", "PENDING") != "PENDING":
+            raise ValueError("Open paper trade outcome is invalid; original state was preserved.")
+
         trade.setdefault("payout_source", "legacy/unknown")
         trade.setdefault("payout_observed_at", None)
 
