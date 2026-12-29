@@ -168,3 +168,87 @@ def test_settlement_continues_for_open_positions_after_safety_pause():
     assert settle_due_trades(account, {"po.EURUSD_otc": {
         "price": 1.11, "observed_at": later.isoformat()
     }}) == 1
+
+
+def test_legacy_paper_account_migrates_without_losing_trade_history():
+    from trading_commander.paper_trading import migrate_paper_account
+
+    legacy = {
+        "initial_balance": 1000.0, "balance": 987.5,
+        "equity_peak": 1000.0, "day_start_balance": 995.0,
+        "day": "2026-12-28",
+        "trades": [{
+            "id": "legacy-1", "symbol": "po.EURUSD_otc", "decision": "CALL",
+            "entry_time": "2026-12-28T10:00:00+00:00", "status": "OPEN",
+            "payout_rate": 0.92, "outcome": "PENDING",
+        }],
+        "loss_streak": 1, "paused": False,
+    }
+    migrated = migrate_paper_account(legacy)
+    assert migrated["schema_version"] == 2
+    assert migrated["balance"] == 987.5
+    assert migrated["trades"][0]["id"] == "legacy-1"
+    assert migrated["trades"][0]["payout_source"] == "legacy/unknown"
+    assert migrated["trades"][0]["payout_observed_at"] is None
+    assert migrated["seen_snapshots"] == ["po.EURUSD_otc|2026-12-28T10:00:00+00:00"]
+    assert legacy["trades"][0].get("payout_source") is None
+
+
+def test_paper_account_migration_is_idempotent():
+    from trading_commander.paper_trading import migrate_paper_account
+
+    first = migrate_paper_account(new_paper_account(500))
+    second = migrate_paper_account(first)
+    assert second == first
+
+
+@pytest.mark.parametrize("bad", [True, float("nan"), float("inf"), 0, -1, "bad"])
+def test_paper_account_migration_fails_closed_for_invalid_initial_balance(bad):
+    from trading_commander.paper_trading import migrate_paper_account
+
+    with pytest.raises(ValueError, match="original state was preserved"):
+        migrate_paper_account({"initial_balance": bad, "balance": 100})
+
+
+def test_paper_account_migration_rejects_future_schema_without_downgrade():
+    from trading_commander.paper_trading import migrate_paper_account
+
+    with pytest.raises(ValueError, match="newer app version"):
+        migrate_paper_account({"schema_version": 99, "initial_balance": 100, "balance": 100})
+
+
+def test_paper_account_migration_rejects_malformed_trade_history():
+    from trading_commander.paper_trading import migrate_paper_account
+
+    with pytest.raises(ValueError, match="trade history is malformed"):
+        migrate_paper_account({"initial_balance": 100, "balance": 100, "trades": ["not-a-trade"]})
+
+
+def test_paper_account_migration_rejects_missing_balance_instead_of_resetting():
+    from trading_commander.paper_trading import migrate_paper_account
+
+    with pytest.raises(ValueError, match="balance is missing"):
+        migrate_paper_account({"initial_balance": 1000, "trades": []})
+
+
+def test_paper_account_migration_rejects_unknown_trade_status():
+    from trading_commander.paper_trading import migrate_paper_account
+
+    with pytest.raises(ValueError, match="trade status is invalid"):
+        migrate_paper_account({
+            "initial_balance": 1000, "balance": 900,
+            "trades": [{"id": "x", "status": "PENDING"}],
+        })
+
+
+def test_paper_account_migration_preserves_zero_balance_without_reset():
+    from trading_commander.paper_trading import migrate_paper_account
+
+    migrated = migrate_paper_account({
+        "initial_balance": 1000, "balance": 0,
+        "equity_peak": 1000, "day_start_balance": 0,
+        "trades": [], "paused": True,
+    })
+    assert migrated["balance"] == 0
+    assert migrated["day_start_balance"] == 0
+    assert migrated["paused"] is True
