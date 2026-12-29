@@ -52,6 +52,29 @@ def test_catalogue_preserves_provider_supplied_payout_observation_time(monkeypat
     assert rows[0]["payout_observed_at"] == observed
 
 
+def test_catalogue_reads_payout_timestamp_from_nested_provider_quote(monkeypatch):
+    observed_epoch = 1798588800
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"symbols": [
+        {"symbol": "po.EURUSD_otc", "name": "EUR/USD OTC", "broker": "pocketoption",
+         "status": "LIVE", "payout": {"value": 84, "active": True, "at": observed_epoch}}
+    ]})
+    rows = feed.get_pocket_option_catalogue()
+    assert rows[0]["payout"]["value"] == 84
+    assert rows[0]["payout_observed_at"] == datetime.fromtimestamp(
+        observed_epoch, timezone.utc
+    ).isoformat()
+
+
+def test_catalogue_keeps_missing_payout_unknown_without_default(monkeypatch):
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"symbols": [
+        {"symbol": "po.EURUSD_otc", "name": "EUR/USD OTC", "broker": "pocketoption",
+         "status": "LIVE", "payout": None}
+    ]})
+    rows = feed.get_pocket_option_catalogue()
+    assert rows[0]["payout"] is None
+    assert rows[0]["payout_observed_at"] is None
+
+
 def test_snapshot_builds_verified_pocket_option_otc_features(monkeypatch):
     monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {
         "ok": True, "candles": _candles(), "payout": {"value": 85}
