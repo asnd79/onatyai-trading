@@ -17,6 +17,8 @@ def _quota_error(detail: str) -> bool:
 def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
     """Return a stable category/code and whether a later cycle may retry."""
     lowered = str(detail).lower()
+    if "secondary key attempt failed" in lowered and "candle continuity failure" in lowered:
+        return "DATA RECOVERY", "CANDLE_CONTINUITY_RECOVERY", True
     if _quota_error(detail):
         return "QUOTA EXCEEDED", "QUOTA_EXHAUSTED", False
     if "http 401" in lowered or "api key" in lowered or "authentication" in lowered:
@@ -49,7 +51,14 @@ def _payout_provenance(symbol: str, analysis: dict, payout_by_symbol: dict | Non
     }
 
 
-def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standard", secondary_api_key: str = "", payout_by_symbol: dict | None = None) -> dict:
+def scan_otc_symbols(
+    api_key: str,
+    symbols: list[str],
+    entry_mode: str = "standard",
+    secondary_api_key: str = "",
+    payout_by_symbol: dict | None = None,
+    primary_quota_exhausted: bool = False,
+) -> dict:
     """Scan at most five OTC symbols; secondary key is attempted once after primary HTTP 429."""
     if not api_key or not api_key.strip():
         raise ValueError("OTCFeed API key is missing.")
@@ -64,7 +73,10 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
             results.append({"symbol": symbol, "decision": "BLOCKED", "reason": "Only Pocket Option OTC symbols are accepted."})
             continue
         try:
-            analysis = analyze_otcfeed_mode(api_key, symbol, entry_mode=entry_mode, secondary_api_key=secondary_api_key)
+            analysis = analyze_otcfeed_mode(
+                api_key, symbol, entry_mode=entry_mode, secondary_api_key=secondary_api_key,
+                primary_quota_exhausted=primary_quota_exhausted,
+            )
             requests_used += analysis.get("provider_requests", 1)
             features = analysis.get("features", {})
             payout = _payout_provenance(symbol, analysis, payout_by_symbol)
@@ -79,7 +91,7 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
             })
         except Exception as exc:
             detail = str(exc)
-            requests_used += 2 if "secondary key attempt failed" in detail.lower() else 1
+            requests_used += 1 if primary_quota_exhausted else (2 if "secondary key attempt failed" in detail.lower() else 1)
             status, error_code, retryable = _classify_provider_error(detail)
             progress_match = re.search(r"latest continuous segment has\s+(\d+)\s+completed candles \(minimum\s+(\d+)\)", detail, re.IGNORECASE)
             continuity_progress = ({
