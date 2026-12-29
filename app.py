@@ -171,6 +171,14 @@ if "paper_last_error" not in st.session_state:
     st.session_state.paper_last_error = ""
 if "paper_scan_cursor" not in st.session_state:
     st.session_state.paper_scan_cursor = 0
+if "paper_recovery_symbol" not in st.session_state:
+    st.session_state.paper_recovery_symbol = ""
+if "paper_recovery_attempts" not in st.session_state:
+    st.session_state.paper_recovery_attempts = 0
+if "paper_recovery_progress" not in st.session_state:
+    st.session_state.paper_recovery_progress = None
+if "paper_primary_quota_exhausted" not in st.session_state:
+    st.session_state.paper_primary_quota_exhausted = False
 if "paper_last_cycle_minute" not in st.session_state:
     st.session_state.paper_last_cycle_minute = ""
 
@@ -396,6 +404,16 @@ if st.session_state.paper_auto_enabled:
     st.success("Automation enabled for this active browser session. The next scan runs now and repeats every minute.")
 else:
     st.caption("Automation is stopped. Start it to begin simulated trading.")
+if st.session_state.paper_recovery_symbol:
+    recovery = st.session_state.paper_recovery_progress or {}
+    available = recovery.get("available", 0)
+    required = recovery.get("required", 30)
+    remaining = recovery.get("remaining", max(0, required - available))
+    st.warning(
+        f"Data recovery for {st.session_state.paper_recovery_symbol}: {available}/{required} contiguous completed candles; "
+        f"{remaining} more required. Recovery checks: {st.session_state.paper_recovery_attempts}/12. "
+        "No signal or virtual entry is allowed until the full window is valid."
+    )
 
 @st.fragment(run_every="1m")
 def _paper_automation_cycle():
@@ -406,6 +424,10 @@ def _paper_automation_cycle():
         st.session_state.paper_api_day = today
         st.session_state.paper_api_calls = 0
         st.session_state.paper_scan_cursor = 0
+        st.session_state.paper_primary_quota_exhausted = False
+        st.session_state.paper_recovery_symbol = ""
+        st.session_state.paper_recovery_attempts = 0
+        st.session_state.paper_recovery_progress = None
         st.session_state.paper_last_cycle_minute = ""
     cycle_minute = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M")
     # Streamlit may rerun a fragment within the same minute; never spend twice.
@@ -444,12 +466,41 @@ def _paper_automation_cycle():
         # AUTO is permanently pinned to the strict Standard profile; UI/session state cannot relax it.
         mode_value = AUTO_ENTRY_MODE
         with st.spinner("Paper trading: scanning completed OTC candles..."):
-            result = scan_otc_symbols(otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2, payout_by_symbol={item["symbol"]: {"value": item.get("payout"), "observed_at": item.get("payout_observed_at")} for item in catalogue})
+            result = scan_otc_symbols(
+                otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2,
+                payout_by_symbol={item["symbol"]: {"value": item.get("payout"), "observed_at": item.get("payout_observed_at")} for item in catalogue},
+                primary_quota_exhausted=st.session_state.paper_primary_quota_exhausted,
+            )
         st.session_state.paper_api_calls += result.get("requests_used", result["requested"])
         has_provider_error = result.get("quota_blocked") or result.get("blocked_or_missing", 0) > 0
-        if has_provider_error:
+        if any("primary key quota exhausted" in str(row.get("reason", "")).lower() for row in result.get("results", [])):
+            st.session_state.paper_primary_quota_exhausted = True
+        continuity_row = next(
+            (row for row in result.get("results", []) if row.get("error_code") == "CANDLE_CONTINUITY_RECOVERY"),
+            None,
+        )
+        continuity_recovery = bool(continuity_row and not result.get("quota_blocked"))
+        if has_provider_error and continuity_recovery:
+            # Keep the same pair selected during recovery so each later one-minute
+            # history refresh can grow its contiguous suffix. Never open a trade.
+            if st.session_state.paper_recovery_symbol != symbol_to_scan:
+                st.session_state.paper_recovery_symbol = symbol_to_scan
+                st.session_state.paper_recovery_attempts = 0
+            st.session_state.paper_recovery_attempts += 1
+            st.session_state.paper_recovery_progress = continuity_row.get("continuity_progress")
+            st.session_state.paper_scan_cursor = cursor
+            if st.session_state.paper_recovery_attempts >= 12:
+                st.session_state.paper_auto_enabled = False
+                st.session_state.paper_last_error = "Continuity recovery paused after 12 checks; no entry was opened."
+            else:
+                st.session_state.paper_last_error = ""
+        elif has_provider_error:
             st.session_state.paper_auto_enabled = False
-            st.session_state.paper_last_error = "Provider quota, plan, or data error. Automation stopped safely."
+            st.session_state.paper_last_error = "Provider quota, plan, or non-recoverable data error. Automation stopped safely."
+        elif st.session_state.paper_recovery_symbol == symbol_to_scan:
+            st.session_state.paper_recovery_symbol = ""
+            st.session_state.paper_recovery_attempts = 0
+            st.session_state.paper_recovery_progress = None
         price_map = {
             row["symbol"]: {
                 "price": row.get("price"),
@@ -470,6 +521,14 @@ def _paper_automation_cycle():
             "scanned_symbol": symbol_to_scan,
             "signals": result["signals"], "results": result["results"],
         }
+        if continuity_recovery:
+            progress = continuity_row.get("continuity_progress") or {}
+            st.warning(
+                f"Recovering candle continuity for {symbol_to_scan}: "
+                f'{progress.get("available", "?")}/{progress.get("required", 30)} contiguous candles; '
+                f'{progress.get("remaining", "?")} remaining. '
+                f'Check {st.session_state.paper_recovery_attempts}/12. No trade opened.'
+            )
         if st.session_state.paper_last_error:
             st.error(st.session_state.paper_last_error)
         st.caption(

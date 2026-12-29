@@ -1,6 +1,7 @@
 """Bounded, manual OTC market scanner for the V2 research workflow."""
 from __future__ import annotations
 from collections import Counter
+import re
 from datetime import datetime, timezone
 from trading_commander.data_quality import build_data_quality
 from trading_commander.free_engine import analyze_otcfeed_mode
@@ -16,12 +17,16 @@ def _quota_error(detail: str) -> bool:
 def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
     """Return a stable category/code and whether a later cycle may retry."""
     lowered = str(detail).lower()
+    if "candle continuity failure" in lowered:
+        return "DATA RECOVERY", "CANDLE_CONTINUITY_RECOVERY", True
     if _quota_error(detail):
         return "QUOTA EXCEEDED", "QUOTA_EXHAUSTED", False
     if "http 401" in lowered or "api key" in lowered or "authentication" in lowered:
         return "AUTH ERROR", "AUTHENTICATION_FAILED", False
     if ("http 403" in lowered or "plan does not include" in lowered or "not included in your plan" in lowered or "unavailable on this plan" in lowered or "plan_required" in lowered):
         return "PLAN RESTRICTION", "PLAN_RESTRICTED", False
+    if "candle continuity failure" in lowered:
+        return "DATA RECOVERY", "CANDLE_CONTINUITY_RECOVERY", True
     if any(token in lowered for token in ("timeout", "connection", "urlopen error", "http 5")):
         return "PROVIDER UNAVAILABLE", "PROVIDER_UNAVAILABLE", True
     if any(token in lowered for token in (
@@ -46,7 +51,14 @@ def _payout_provenance(symbol: str, analysis: dict, payout_by_symbol: dict | Non
     }
 
 
-def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standard", secondary_api_key: str = "", payout_by_symbol: dict | None = None) -> dict:
+def scan_otc_symbols(
+    api_key: str,
+    symbols: list[str],
+    entry_mode: str = "standard",
+    secondary_api_key: str = "",
+    payout_by_symbol: dict | None = None,
+    primary_quota_exhausted: bool = False,
+) -> dict:
     """Scan at most five OTC symbols; secondary key is attempted once after primary HTTP 429."""
     if not api_key or not api_key.strip():
         raise ValueError("OTCFeed API key is missing.")
@@ -61,7 +73,10 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
             results.append({"symbol": symbol, "decision": "BLOCKED", "reason": "Only Pocket Option OTC symbols are accepted."})
             continue
         try:
-            analysis = analyze_otcfeed_mode(api_key, symbol, entry_mode=entry_mode, secondary_api_key=secondary_api_key)
+            analysis = analyze_otcfeed_mode(
+                api_key, symbol, entry_mode=entry_mode, secondary_api_key=secondary_api_key,
+                primary_quota_exhausted=primary_quota_exhausted,
+            )
             requests_used += analysis.get("provider_requests", 1)
             features = analysis.get("features", {})
             payout = _payout_provenance(symbol, analysis, payout_by_symbol)
@@ -76,10 +91,17 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
             })
         except Exception as exc:
             detail = str(exc)
-            requests_used += 2 if "secondary key attempt failed" in detail.lower() else 1
+            requests_used += 1 if primary_quota_exhausted else (2 if "secondary key attempt failed" in detail.lower() else 1)
             status, error_code, retryable = _classify_provider_error(detail)
+            progress_match = re.search(r"latest continuous segment has\s+(\d+)\s+completed candles \(minimum\s+(\d+)\)", detail, re.IGNORECASE)
+            continuity_progress = ({
+                "available": int(progress_match.group(1)),
+                "required": int(progress_match.group(2)),
+                "remaining": max(0, int(progress_match.group(2)) - int(progress_match.group(1))),
+            } if progress_match else None)
             results.append({
                 "symbol": symbol, "decision": status, "reason": detail,
+                "continuity_progress": continuity_progress,
                 "error_code": error_code, "error_category": status,
                 "retryable_on_later_cycle": retryable,
                 "data_quality": {"status": "UNAVAILABLE", "is_predictive_score": False},

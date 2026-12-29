@@ -244,8 +244,28 @@ def _quota_exhausted(error: Exception) -> bool:
     ))
 
 
-def analyze_otcfeed_mode(api_key: str, symbol: str, entry_mode: str = "standard", secondary_api_key: str = "") -> dict:
-    """Fail over once only when the primary key returns an explicit quota/rate-limit response."""
+def analyze_otcfeed_mode(
+    api_key: str,
+    symbol: str,
+    entry_mode: str = "standard",
+    secondary_api_key: str = "",
+    primary_quota_exhausted: bool = False,
+) -> dict:
+    """Use the secondary key directly after a confirmed primary quota exhaustion."""
+    if primary_quota_exhausted:
+        if not secondary_api_key:
+            raise FreeFeedError("Primary OTCFeed quota is exhausted and no secondary key is configured.")
+        try:
+            snapshot, features = build_otcfeed_snapshot(secondary_api_key, symbol, "1m")
+        except FreeFeedError as secondary_error:
+            raise FreeFeedError(f"Secondary key attempt failed: {secondary_error}") from secondary_error
+        result = _evaluate(snapshot, features, entry_mode=entry_mode)
+        result.update({
+            "data_source_key": "secondary",
+            "provider_requests": 1,
+            "failover_reason": "Primary OTCFeed quota was already confirmed exhausted; secondary key used directly.",
+        })
+        return result
     try:
         snapshot, features = build_otcfeed_snapshot(api_key, symbol, "1m")
         result = _evaluate(snapshot, features, entry_mode=entry_mode)
