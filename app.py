@@ -267,7 +267,19 @@ else:
     pf = f'{performance["profit_factor"]:.3f}' if performance["profit_factor"] is not None else "unavailable (no recorded losses)"
     st.caption(f'Closed: {performance["closed"]} • W/L/T: {performance["wins"]}/{performance["losses"]}/{performance["ties"]} • '
                f'Expectancy/trade: USD {performance["expectancy_per_trade"]:.3f} • Profit factor: {pf}')
-    st.caption("Break-even estimates use the payout stored on each trade from OTCFeed when available; trades without a valid payout quote are not opened.")
+    econ_cols = st.columns(4)
+    econ_cols[0].metric("Average win", f'USD {performance["average_win_pnl"]:.2f}' if performance["average_win_pnl"] is not None else "—")
+    econ_cols[1].metric("Average loss", f'USD {performance["average_loss_pnl"]:.2f}' if performance["average_loss_pnl"] is not None else "—")
+    econ_cols[2].metric("Gross profit / loss", f'USD {performance["gross_profit"]:.2f} / USD {performance["gross_loss"]:.2f}')
+    econ_cols[3].metric("Stake-weighted payout", f'{performance["weighted_average_payout"] * 100:.1f}%' if performance["weighted_average_payout"] is not None else "—")
+    econ_cols2 = st.columns(3)
+    econ_cols2[0].metric("Break-even win rate", f'{performance["break_even_win_rate"]:.1f}%' if performance["break_even_win_rate"] is not None else "—")
+    econ_cols2[1].metric("Payout data coverage", f'{performance["payout_coverage_pct"]:.1f}%' if performance["payout_coverage_pct"] is not None else "—")
+    econ_cols2[2].metric("Average win / loss return", (
+        f'{performance["average_win_return_pct"]:.1f}% / {performance["average_loss_return_pct"]:.1f}%'
+        if performance["average_win_return_pct"] is not None and performance["average_loss_return_pct"] is not None else "—"
+    ))
+    st.caption("Break-even uses stake-weighted observed payout quotes. Payout coverage shows the share of closed trades with a recorded payout.")
     st.warning(performance["reliability"])
     if performance["by_symbol"]:
         st.markdown("**Performance by OTC pair**")
@@ -280,6 +292,8 @@ else:
                 "Win rate": f'{data["win_rate"]:.1f}%' if data["win_rate"] is not None else "—",
                 "95% interval": f'{pair_ci[0]:.1f}%–{pair_ci[1]:.1f}%' if pair_ci else "—",
                 "Net P/L": f'USD {data["net_pnl"]:.2f}',
+                "Avg win": f'USD {data["average_win_pnl"]:.2f}' if data["average_win_pnl"] is not None else "—",
+                "Avg loss": f'USD {data["average_loss_pnl"]:.2f}' if data["average_loss_pnl"] is not None else "—",
             })
         st.dataframe(pair_rows, use_container_width=True, hide_index=True)
 pc1, pc2, pc3, pc4 = st.columns(4)
