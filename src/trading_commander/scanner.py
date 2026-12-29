@@ -16,7 +16,7 @@ def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
         return "QUOTA EXCEEDED", "QUOTA_EXHAUSTED", False
     if "http 401" in lowered or "api key" in lowered or "authentication" in lowered:
         return "AUTH ERROR", "AUTHENTICATION_FAILED", False
-    if "http 403" in lowered or "plan does not include" in lowered or "plan_required" in lowered:
+    if ("http 403" in lowered or "plan does not include" in lowered or "not included in your plan" in lowered or "unavailable on this plan" in lowered or "plan_required" in lowered):
         return "PLAN RESTRICTION", "PLAN_RESTRICTED", False
     if any(token in lowered for token in ("timeout", "connection", "urlopen error", "http 5")):
         return "PROVIDER UNAVAILABLE", "PROVIDER_UNAVAILABLE", True
@@ -69,7 +69,7 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
         "results": ranked, "requested": len(unique_symbols), "requests_used": requests_used,
         "signals": sum(row["decision"] in {"CALL", "PUT"} for row in results),
         "no_trade_reasons": [{"reason": reason, "count": count} for reason, count in no_trade.most_common()],
-        "blocked_or_missing": sum(issues.values()),
+        "blocked_or_missing": sum(1 for row in results if row["decision"] not in {"CALL", "PUT", "NO TRADE"}),
         "issue_counts": dict(issues), "quota_blocked": issues.get("QUOTA EXCEEDED", 0) > 0,
         "note": "Secondary key is attempted once only after primary HTTP 429; other errors never trigger failover. Research only.",
     }
