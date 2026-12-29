@@ -21,7 +21,7 @@ from trading_commander.scanner import scan_otc_symbols
 from trading_commander.pair_priority import rank_selected_pairs
 from trading_commander.signal_journal import new_signal, set_outcome, summarize
 from trading_commander.paper_trading import PAPER_ACCOUNT_SCHEMA_VERSION, new_paper_account, migrate_paper_account, account_summary, open_paper_trades, settle_due_trades, normalize_payout_rate
-from trading_commander.performance import performance_summary
+from trading_commander.performance import performance_summary, confidence_calibration_summary
 from trading_commander.signal_confidence import signal_confidence_index
 from trading_commander.request_budget import PAPER_DAILY_REQUEST_BUDGET, has_auto_request_reserve
 from trading_commander.paper_session import reset_virtual_account_state
@@ -299,6 +299,11 @@ else:
     elif audit["checked"]:
         st.success("Recorded P/L matches the simulator settlement rules for all auditable closed trades.")
     st.warning(performance["reliability"])
+    calibration = performance["confidence_calibration"]
+    st.markdown("**Confidence index validation by entry-time band**")
+    st.caption(f'{calibration["scored_closed_decisions"]} closed decisions carry a saved entry-time index; {calibration["unscored_closed_decisions"]} older/unscored decisions are excluded. A band needs about {calibration["minimum_recommended_sample_per_band"]} decisions before drawing useful conclusions.')
+    st.dataframe(calibration["rows"], use_container_width=True, hide_index=True)
+    st.caption(calibration["note"])
     if performance["by_symbol"]:
         st.markdown("**Performance by OTC pair**")
         pair_rows = []
@@ -454,7 +459,7 @@ def _paper_automation_cycle():
             f'{result["requested"]} data requests • {opened} virtual entries • {settled} settled.'
         )
         st.dataframe([
-            {"Pair": row["symbol"], "Signal": row["decision"], "Confidence index": row.get("signal_confidence", {}).get("index"), "Confidence basis": row.get("signal_confidence", {}).get("label", "—"), "Price": row.get("price"), "Reason": row["reason"]}
+            {"Pair": row["symbol"], "Signal": row["decision"], "Confidence index": row.get("signal_confidence", {}).get("index"), "Confidence basis": row.get("signal_confidence", {}).get("label", "—"), "Timeframe": row.get("signal_confidence", {}).get("context", {}).get("timeframe_alignment", "—"), "Market regime": row.get("signal_confidence", {}).get("context", {}).get("market_regime", "—"), "Price": row.get("price"), "Reason": row["reason"]}
             for row in result["results"]
         ], use_container_width=True, hide_index=True)
         if account["trades"]:
