@@ -68,7 +68,7 @@ GitHub Actions runs the test suite on pull requests and pushes to `main`. Provid
 
 - Excludes incomplete candles.
 - Requires a sufficient history of completed candles.
-- Validates timestamps, OHLC consistency, positive finite prices, minute continuity, and freshness.
+- Validates timestamps, OHLC consistency, positive finite prices, minute continuity, and freshness. Provider candle-open timestamps are normalized to the actual completed-candle close time before signals and paper entries are timestamped.
 - Blocks signals when candles are missing, malformed, or stale; it does not silently fill missing candles.
 - Calculates SMA 5, SMA 20, RSI 14, 1-minute and 5-minute momentum, and a short-term range/volatility filter.
 - Uses deterministic, inspectable rules for CALL, PUT, or NO TRADE.
@@ -85,7 +85,7 @@ OTCFeed is an independent third-party data source, not an official Pocket Option
 - Adaptive position sizing between 0.25% and 1.0%.
 - No Martingale.
 - Requires a valid instrument-specific payout quote before opening a virtual position.
-- Uses completed-candle observations for settlement; open and pending trades are excluded from resolved win-rate calculations.
+- Uses the exact completed-candle close at the one-minute expiry for settlement; if that candle is missing, the position remains open rather than using a later price. Open and pending trades are excluded from resolved win-rate calculations.
 
 The dashboard reports descriptive statistics from settled virtual trades, including a 95% Wilson interval when enough data exists. A small sample is highly uncertain. Neither a high simulated win rate nor a passing software test establishes a durable trading edge.
 
