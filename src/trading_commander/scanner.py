@@ -68,7 +68,7 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
             results.append({
                 "symbol": symbol, "decision": analysis["decision"], "reason": analysis["reason"],
                 "price": analysis["snapshot"]["price"], "observed_at": analysis["snapshot"]["observed_at"],
-                "feed_age_seconds": features["feed_age_seconds"], "features": features,
+                "feed_age_seconds": features["feed_age_seconds"], "features": features, "diagnostics": analysis.get("diagnostics", {}),
                 **payout,
                 "data_quality": build_data_quality(features),
                 "data_source_key": analysis.get("data_source_key", "primary"),
