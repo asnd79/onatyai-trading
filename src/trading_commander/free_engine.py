@@ -5,6 +5,9 @@ from trading_commander.otcharts_feed import build_otcharts_snapshot
 from trading_commander.otcfeed import build_otcfeed_snapshot
 from trading_commander.free_market_data import FreeFeedError
 
+# Automated paper trading must never inherit an experimental/relaxed entry profile.
+AUTO_ENTRY_MODE = "standard"
+
 
 def _validate_signal_features(features: dict) -> None:
     """Fail closed before indicator comparisons if any signal input is malformed."""
