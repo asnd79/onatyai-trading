@@ -68,7 +68,7 @@ GitHub Actions runs the test suite on pull requests and pushes to `main`. Provid
 
 - Excludes incomplete candles.
 - Requires a sufficient history of completed candles.
-- Validates timestamps, OHLC consistency, positive finite prices, minute continuity, and freshness. Provider candle-open timestamps are normalized to the actual completed-candle close time before signals and paper entries are timestamped.
+- Validates timestamps, OHLC consistency, positive finite prices, minute continuity, and freshness. One-minute OTC signals are blocked when the completed candle is more than 90 seconds old. Provider candle-open timestamps are normalized to the actual completed-candle close time before signals and paper entries are timestamped.
 - Blocks signals when candles are missing, malformed, or stale; it does not silently fill missing candles.
 - Calculates SMA 5, SMA 20, RSI 14, 1-minute and 5-minute momentum, and a short-term range/volatility filter.
 - Uses deterministic, inspectable rules for CALL, PUT, or NO TRADE.
