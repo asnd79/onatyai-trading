@@ -192,7 +192,7 @@ if catalogue and otcfeed_key:
                 "Decision": row["decision"],
                 "Error code": row.get("error_code", ""),
                 "Price": row.get("price"),
-                "Feed age (s)": row.get("feed_age_seconds"),
+                "Feed age (s)": row.get("feed_age_seconds"),\n                "Data quality": row.get("data_quality", {}).get("status", "UNAVAILABLE"),\n                "Quality checks": f"{row.get(\"data_quality\", {}).get(\"checks_passed\", 0)}/4",\n                "Payout source": row.get("payout_source", "unknown"),\n                "Payout observed at": row.get("payout_observed_at"),
                 "Reason": row["reason"],
             }
             for row in scan_result["results"]
