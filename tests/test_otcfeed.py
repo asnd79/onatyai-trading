@@ -267,3 +267,12 @@ def test_snapshot_rejects_boolean_or_fractional_timestamps(monkeypatch, bad_time
     monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
     with pytest.raises(FreeFeedError, match="timestamp"):
         feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
+
+
+def test_snapshot_blocks_one_minute_feed_older_than_90_seconds(monkeypatch):
+    candles = _candles()
+    for row in candles:
+        row["time"] -= 120
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    with pytest.raises(FreeFeedError, match="stale"):
+        feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
