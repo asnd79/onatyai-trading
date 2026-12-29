@@ -17,7 +17,7 @@ def _quota_error(detail: str) -> bool:
 def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
     """Return a stable category/code and whether a later cycle may retry."""
     lowered = str(detail).lower()
-    if "secondary key attempt failed" in lowered and "candle continuity failure" in lowered:
+    if "candle continuity failure" in lowered:
         return "DATA RECOVERY", "CANDLE_CONTINUITY_RECOVERY", True
     if _quota_error(detail):
         return "QUOTA EXCEEDED", "QUOTA_EXHAUSTED", False
