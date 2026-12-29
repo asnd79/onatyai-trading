@@ -1,6 +1,7 @@
 """Safe, session-scoped OTC paper-trading simulator. Never connects to a broker."""
 from __future__ import annotations
 
+from copy import deepcopy
 from datetime import datetime, timezone
 from math import isfinite
 from uuid import uuid4
@@ -24,12 +25,98 @@ def new_paper_account(initial_balance: float = 1000.0) -> dict:
     if not isfinite(initial_balance) or initial_balance <= 0:
         raise ValueError("Initial virtual balance must be a finite positive number.")
     return {
-        "initial_balance": float(initial_balance), "balance": float(initial_balance),
+        "schema_version": 2, "initial_balance": float(initial_balance), "balance": float(initial_balance),
         "equity_peak": float(initial_balance), "day_start_balance": float(initial_balance),
         "day": datetime.now(timezone.utc).date().isoformat(), "trades": [],
         "seen_snapshots": [], "loss_streak": 0, "paused": False,
         "pause_reason": "", "risk_percent": 1.0, "last_cycle_at": "",
     }
+
+
+PAPER_ACCOUNT_SCHEMA_VERSION = 2
+
+
+def migrate_paper_account(account: dict) -> dict:
+    """Migrate legacy virtual-account state without silently resetting user data."""
+    if not isinstance(account, dict):
+        raise ValueError("Paper account state must be a mapping; automatic mode remains disabled.")
+    version = account.get("schema_version", 1)
+    if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+        raise ValueError("Paper account schema version is invalid; automatic mode remains disabled.")
+    if version > PAPER_ACCOUNT_SCHEMA_VERSION:
+        raise ValueError("Paper account was created by a newer app version; do not overwrite it.")
+
+    migrated = deepcopy(account)
+    initial = migrated.get("initial_balance", migrated.get("balance"))
+    if isinstance(initial, bool):
+        raise ValueError("Paper account initial balance is invalid; original state was preserved.")
+    try:
+        initial = float(initial)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Paper account initial balance is invalid; original state was preserved.") from exc
+    if not isfinite(initial) or initial <= 0:
+        raise ValueError("Paper account initial balance is invalid; original state was preserved.")
+
+    defaults = {
+        "initial_balance": initial,
+        "balance": initial,
+        "equity_peak": initial,
+        "day_start_balance": initial,
+        "day": datetime.now(timezone.utc).date().isoformat(),
+        "trades": [],
+        "seen_snapshots": [],
+        "loss_streak": 0,
+        "paused": False,
+        "pause_reason": "",
+        "risk_percent": 1.0,
+        "last_cycle_at": "",
+    }
+    for key, default in defaults.items():
+        migrated.setdefault(key, default)
+
+    for key, allow_zero in (("balance", True), ("equity_peak", False), ("day_start_balance", False)):
+        value = migrated.get(key)
+        if isinstance(value, bool):
+            raise ValueError(f"Paper account {key} is invalid; original state was preserved.")
+        try:
+            value = float(value)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(f"Paper account {key} is invalid; original state was preserved.") from exc
+        if not isfinite(value) or (value < 0 if allow_zero else value <= 0):
+            raise ValueError(f"Paper account {key} is invalid; original state was preserved.")
+        migrated[key] = value
+
+    trades = migrated.get("trades")
+    if not isinstance(trades, list) or any(not isinstance(trade, dict) for trade in trades):
+        raise ValueError("Paper trade history is malformed; original state was preserved.")
+    for trade in trades:
+        status = trade.get("status")
+        if status not in {"OPEN", "CLOSED"}:
+            raise ValueError("Paper trade status is invalid; original state was preserved.")
+        trade.setdefault("payout_source", "legacy/unknown")
+        trade.setdefault("payout_observed_at", None)
+
+    seen = migrated.get("seen_snapshots")
+    if not isinstance(seen, list) or any(not isinstance(item, str) for item in seen):
+        seen = []
+    if not seen:
+        seen = [
+            f"{trade.get('symbol')}|{trade.get('entry_time')}"
+            for trade in trades
+            if trade.get("symbol") and trade.get("entry_time")
+        ]
+    migrated["seen_snapshots"] = list(dict.fromkeys(seen))[-500:]
+
+    loss_streak = migrated.get("loss_streak", 0)
+    if isinstance(loss_streak, bool) or not isinstance(loss_streak, int) or loss_streak < 0:
+        raise ValueError("Paper account loss streak is invalid; original state was preserved.")
+    migrated["loss_streak"] = loss_streak
+    if not isinstance(migrated.get("paused"), bool):
+        raise ValueError("Paper account pause state is invalid; original state was preserved.")
+    migrated["pause_reason"] = str(migrated.get("pause_reason") or "")
+    migrated["last_cycle_at"] = str(migrated.get("last_cycle_at") or "")
+    migrated["schema_version"] = PAPER_ACCOUNT_SCHEMA_VERSION
+    return migrated
 
 
 def normalize_payout_rate(value) -> float | None:
