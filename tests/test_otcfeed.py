@@ -171,7 +171,29 @@ def test_snapshot_blocks_duplicate_completed_candle_timestamps(monkeypatch):
     candles = _candles()
     candles[20]["time"] = candles[19]["time"]
     monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
-    with pytest.raises(FreeFeedError, match="missing minutes"):
+    with pytest.raises(FreeFeedError, match="duplicate completed candle timestamps"):
+        feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
+
+
+def test_snapshot_gap_error_reports_symbol_and_missing_minute_count(monkeypatch):
+    candles = _candles()
+    candles.pop(20)
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    with pytest.raises(FreeFeedError) as error:
+        feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
+    message = str(error.value)
+    assert "po.EURUSD_otc" in message
+    assert "1 missing minute" in message
+    assert "Examples UTC:" in message
+    assert "Signal blocked" in message
+
+
+def test_snapshot_blocks_unaligned_minute_timestamps(monkeypatch):
+    candles = _candles()
+    for row in candles:
+        row["time"] += 5
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    with pytest.raises(FreeFeedError, match="timestamp alignment issue"):
         feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
 
 
