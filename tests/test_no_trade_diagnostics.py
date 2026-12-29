@@ -19,14 +19,17 @@ def base_features(**overrides):
     return values
 
 
-def test_standard_call_diagnostics_report_all_call_conditions_passed():
+def test_standard_call_diagnostics_report_weighted_evidence():
     result = _evaluate(FakeSnapshot(), base_features())
+    diagnostics = result["diagnostics"]
     assert result["decision"] == "CALL"
-    assert result["diagnostics"]["call_conditions_met"] is True
-    assert result["diagnostics"]["failed_conditions"] == []
+    assert diagnostics["rules_version"] == "weighted-majority-v2"
+    assert diagnostics["call_score"] > diagnostics["put_score"]
+    assert diagnostics["signal_strength_score"] > 0
+    assert "not probability" in diagnostics["scoring_method"]
 
 
-def test_no_trade_diagnostics_explain_misaligned_standard_conditions():
+def test_flat_market_reports_no_clear_directional_edge():
     result = _evaluate(FakeSnapshot(), base_features(
         sma_5=1.100,
         sma_20=1.100,
@@ -36,20 +39,18 @@ def test_no_trade_diagnostics_explain_misaligned_standard_conditions():
     ))
     diagnostics = result["diagnostics"]
     assert result["decision"] == "NO TRADE"
-    assert "CALL: SMA5 is not above SMA20" in diagnostics["failed_conditions"]
-    assert "CALL: RSI is outside the CALL band (52–68)" in diagnostics["failed_conditions"]
-    assert "PUT: RSI is outside the PUT band (32–48)" in diagnostics["failed_conditions"]
+    assert diagnostics["call_score"] == diagnostics["put_score"]
     assert diagnostics["volatility_blocked"] is False
+    assert diagnostics["failed_conditions"]
 
 
-def test_volatility_diagnostic_identifies_blocker_without_changing_signal_rules():
+def test_volatility_applies_gradual_penalty_without_hard_block():
     result = _evaluate(FakeSnapshot(), base_features(range_14_pct=0.9))
-    assert result["decision"] == "NO TRADE"
-    assert result["diagnostics"]["volatility_blocked"] is True
-    assert result["diagnostics"]["range_limit_pct"] == 0.8
-    assert result["diagnostics"]["failed_conditions"] == [
-        "14-bar range 0.900% exceeds the 0.80% limit"
-    ]
+    diagnostics = result["diagnostics"]
+    assert result["decision"] == "CALL"
+    assert diagnostics["volatility_blocked"] is False
+    assert diagnostics["volatility_penalty"] == 0.05
+    assert diagnostics["call_score"] < 5.0
 
 
 def test_relaxed_test_diagnostics_use_relaxed_thresholds():
