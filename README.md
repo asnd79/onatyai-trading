@@ -71,7 +71,7 @@ GitHub Actions runs the test suite on pull requests and pushes to `main`. Provid
 - Validates timestamps, OHLC consistency, positive finite prices, minute continuity, and freshness. One-minute OTC signals are blocked when the completed candle is more than 90 seconds old. Provider candle-open timestamps are normalized to the actual completed-candle close time before signals and paper entries are timestamped.
 - Blocks signals when candles are missing, malformed, or stale; it does not silently fill missing candles.
 - Calculates SMA 5, SMA 20, RSI 14, 1-minute and 5-minute momentum, and a short-term range/volatility filter.
-- Uses deterministic, inspectable rules for CALL, PUT, or NO TRADE.
+- Uses weighted majority evidence for CALL/PUT: trend and 5-minute momentum carry more weight, RSI and 1-minute movement add support, and volatility reduces the score gradually rather than applying the former fixed 0.8% hard block. A flat market or close directional tie remains NO TRADE. The score is not a win probability and requires out-of-sample validation.
 - Gemini/Groq reviews are optional commentary and cannot change the technical engine's decision.
 
 OTCFeed is an independent third-party data source, not an official Pocket Option API. Its candles and payout catalogue can differ from the broker's displayed or executable quotes. Compare timestamps, prices, and expiry outcomes with Pocket Option Demo before drawing conclusions.
