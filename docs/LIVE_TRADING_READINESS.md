@@ -31,13 +31,21 @@ OTCFeed data is not the broker's executable quote stream. Before considering liv
 - obtain broker-authorized demo quotes for the exact instrument and expiry;
 - compare timestamps, price precision, candle boundaries, payout, and expiry settlement;
 - measure quote divergence and request-to-accept latency;
-- reject stale, discontinuous, future-dated, malformed, or mismatched data;
+- reject stale, discontinuous, future-dated, malformed, or genuinely mismatched data;
 - never synthesize missing candles or infer an execution price from a third-party feed;
 - use the broker's confirmed fill/acceptance record as the sole source of truth for an order.
 
 ## Implemented quote-comparison component
 
-`src/trading_commander/price_sync.py` provides a pure, fail-closed OHLC comparison function for two independently captured quotes. It requires an explicit canonical instrument ID, timezone-aware timestamps, valid positive OHLC values, and caller-supplied price/time tolerances. It reports per-field absolute differences and blocks signal eligibility on instrument, timestamp, or price divergence. It does not modify prices, estimate broker fills, fetch Pocket Option quotes, or prove executable-price parity. The current app does not yet wire this component to an authorized Pocket Option quote source; integration remains blocked until that source is supplied and approved.
+`src/trading_commander/price_sync.py` provides a pure OHLC comparison function for two independently captured quotes. It validates positive, internally consistent OHLC values and timezone-aware timestamps. It normalizes only a harmless `po.` symbol prefix; a genuinely different instrument remains blocked.
+
+The comparison now uses two bands rather than demanding exact parity:
+- **Warning band:** differences remain eligible for a signal, but apply a modest confidence penalty (0.15 for one warning; 0.25 when both price and time are in warning bands).
+- **Hard limit:** only a breach of the configured price or timestamp limit blocks eligibility.
+- Timestamp defaults: 3 seconds warning and 10 seconds hard limit.
+- Price limits remain instrument/feed-specific caller settings in quote-price units; they must be calibrated from authorized demo observations and must not be guessed or widened simply to increase signal count.
+
+This component reports per-field absolute price differences and does not modify prices, estimate broker fills, fetch Pocket Option quotes, or prove executable-price parity. The current app does not yet wire this component to an authorized Pocket Option quote source; integration remains blocked until that source is supplied and approved. A confidence penalty is a quality adjustment, not a calibrated probability of winning.
 
 ## Strategy validation gate
 

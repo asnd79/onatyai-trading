@@ -1,4 +1,4 @@
-"""Fail-closed comparison of same-instrument OHLC quotes from independent venues.
+"""Tolerance-aware comparison of OHLC quotes from independent venues.
 
 This module does not transform prices or infer broker fills. Callers must supply
 quotes captured from authorized sources and an explicit canonical instrument ID.
@@ -16,6 +16,14 @@ _PRICE_FIELDS = ("open", "high", "low", "close")
 
 class PriceSyncError(ValueError):
     """Raised when quote inputs are malformed or not comparable."""
+
+
+def _canonical_instrument(value: str) -> str:
+    """Normalize harmless formatting/provider-prefix differences only."""
+    normalized = value.strip().casefold()
+    if normalized.startswith("po."):
+        normalized = normalized[3:]
+    return normalized
 
 
 @dataclass(frozen=True)
@@ -52,6 +60,8 @@ class PriceSyncResult:
     timestamp_delta_ms: float | None
     price_differences: Mapping[str, float]
     max_absolute_difference: float | None
+    within_soft_tolerance: bool = False
+    confidence_penalty: float = 0.0
 
 
 def compare_ohlc(
@@ -59,14 +69,19 @@ def compare_ohlc(
     broker: OHLCQuote,
     *,
     max_price_difference: float,
-    max_timestamp_difference_ms: float = 1000.0,
+    max_timestamp_difference_ms: float = 10_000.0,
+    warning_price_difference: float | None = None,
+    warning_timestamp_difference_ms: float = 3_000.0,
 ) -> PriceSyncResult:
-    """Compare two quotes for the same canonical instrument and candle.
+    """Compare quotes with warning and hard-stop bands.
 
-    Thresholds are explicit caller policy in quote-price units and milliseconds.
-    No calibration, offset correction, interpolation, or synthetic candle filling
-    is performed. A successful comparison means only that supplied observations
-    passed these configured parity checks; it does not prove executable fill parity.
+    Differences inside the warning band are fully eligible. Differences above a
+    warning band but still inside the hard limit remain eligible with a modest
+    confidence penalty. Only hard-limit breaches block eligibility.
+
+    Price thresholds are expressed in the instrument's quote-price units and
+    must be calibrated by the caller for that instrument/feed. The default
+    timestamp hard limit is 10 seconds, with a 3-second warning band.
     """
     source.validated()
     broker.validated()
@@ -74,8 +89,22 @@ def compare_ohlc(
         raise PriceSyncError("max_price_difference must be finite and non-negative")
     if not math.isfinite(max_timestamp_difference_ms) or max_timestamp_difference_ms < 0:
         raise PriceSyncError("max_timestamp_difference_ms must be finite and non-negative")
+    if warning_price_difference is None:
+        warning_price_difference = max_price_difference * 0.5
+    if (
+        not math.isfinite(warning_price_difference)
+        or warning_price_difference < 0
+        or warning_price_difference > max_price_difference
+    ):
+        raise PriceSyncError("warning_price_difference must be between zero and the hard price limit")
+    if (
+        not math.isfinite(warning_timestamp_difference_ms)
+        or warning_timestamp_difference_ms < 0
+        or warning_timestamp_difference_ms > max_timestamp_difference_ms
+    ):
+        raise PriceSyncError("warning timestamp tolerance must be between zero and the hard time limit")
 
-    if source.instrument.strip().casefold() != broker.instrument.strip().casefold():
+    if _canonical_instrument(source.instrument) != _canonical_instrument(broker.instrument):
         return PriceSyncResult(False, False, False, "instrument_mismatch", None, {}, None)
 
     source_time = source.timestamp.astimezone(timezone.utc)
@@ -92,13 +121,26 @@ def compare_ohlc(
         for field in _PRICE_FIELDS
     }
     maximum = max(differences.values())
-    synchronized = maximum <= max_price_difference
+    if maximum > max_price_difference:
+        return PriceSyncResult(
+            True, False, False, "price_divergence",
+            timestamp_delta_ms, differences, maximum,
+        )
+
+    price_warning = maximum > warning_price_difference
+    time_warning = timestamp_delta_ms > warning_timestamp_difference_ms
+    penalty = 0.25 if price_warning and time_warning else (
+        0.15 if price_warning or time_warning else 0.0
+    )
+    soft = penalty == 0.0
     return PriceSyncResult(
         True,
-        synchronized,
-        synchronized,
-        "within_tolerance" if synchronized else "price_divergence",
+        True,
+        True,
+        "within_tolerance" if soft else "within_extended_tolerance",
         timestamp_delta_ms,
         differences,
         maximum,
+        soft,
+        penalty,
     )
