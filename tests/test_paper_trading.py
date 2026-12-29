@@ -185,12 +185,12 @@ def test_legacy_paper_account_migrates_without_losing_trade_history():
         "loss_streak": 1, "paused": False,
     }
     migrated = migrate_paper_account(legacy)
-    assert migrated["schema_version"] == 2
+    assert migrated["schema_version"] == 3
     assert migrated["balance"] == 987.5
     assert migrated["trades"][0]["id"] == "legacy-1"
     assert migrated["trades"][0]["payout_source"] == "legacy/unknown"
     assert migrated["trades"][0]["payout_observed_at"] is None
-    assert migrated["seen_snapshots"] == ["po.EURUSD_otc|2026-12-28T10:00:00+00:00"]
+    assert migrated["seen_snapshots"] == ["po.EURUSD_otc|2026-12-28T10:01:00+00:00"]
     assert legacy["trades"][0].get("payout_source") is None
 
 
@@ -308,3 +308,55 @@ def test_legacy_settlement_quote_more_than_one_minute_late_is_not_used():
         "price": 1.5, "observed_at": later.isoformat()
     }}) == 0
     assert account["trades"][0]["status"] == "OPEN"
+
+
+def test_schema_v2_trade_timestamps_migrate_to_completed_candle_close_once():
+    from trading_commander.paper_trading import migrate_paper_account
+
+    legacy = {
+        "schema_version": 2,
+        "initial_balance": 1000.0,
+        "balance": 1000.0,
+        "equity_peak": 1000.0,
+        "day_start_balance": 1000.0,
+        "trades": [{
+            "id": "legacy-open",
+            "symbol": "po.EURUSD_otc",
+            "decision": "CALL",
+            "entry_price": 1.1,
+            "entry_time": "2026-12-28T10:00:00+00:00",
+            "stake": 10.0,
+            "risk_percent": 1.0,
+            "payout_rate": 0.92,
+            "status": "OPEN",
+            "outcome": "PENDING",
+            "pnl": 0.0,
+        }],
+        "paused": False,
+    }
+    migrated = migrate_paper_account(legacy)
+    assert migrated["schema_version"] == 3
+    assert migrated["trades"][0]["entry_time"] == "2026-12-28T10:01:00+00:00"
+    assert migrate_paper_account(migrated) == migrated
+    assert legacy["trades"][0]["entry_time"] == "2026-12-28T10:00:00+00:00"
+
+
+def test_schema_v3_timestamps_are_not_shifted_again():
+    from trading_commander.paper_trading import migrate_paper_account
+
+    account = new_paper_account()
+    account["trades"] = [{
+        "id": "current",
+        "symbol": "po.EURUSD_otc",
+        "decision": "PUT",
+        "entry_price": 1.1,
+        "entry_time": "2026-12-28T10:01:00+00:00",
+        "stake": 10.0,
+        "risk_percent": 1.0,
+        "payout_rate": 0.92,
+        "status": "OPEN",
+        "outcome": "PENDING",
+        "pnl": 0.0,
+    }]
+    migrated = migrate_paper_account(account)
+    assert migrated["trades"][0]["entry_time"] == "2026-12-28T10:01:00+00:00"
