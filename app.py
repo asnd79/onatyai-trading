@@ -415,9 +415,9 @@ if st.session_state.paper_account["trades"]:
                        "paper_trading_journal.csv", "text/csv")
 
 st.info(
-    "Quality filters are active in both profiles. Standard requires tighter indicator alignment and a 14-bar range no higher than 0.8%; "
-    "Relaxed TEST allows wider RSI/short-term movement and a range no higher than 1.5%. "
-    "Conflicting indicators or excessive volatility return NO TRADE. Provider/data errors also block analysis. Demo only."
+    "Standard uses weighted directional evidence from SMA trend, 5-minute momentum, RSI and 1-minute movement. "
+    "Volatility reduces the score gradually rather than applying a fixed hard cutoff. Flat or closely tied evidence returns NO TRADE. "
+    "The isolated Relaxed TEST profile retains its separate legacy rules and is not used by AUTO. Demo / virtual mode only."
 )
 
 if st.button("Analyze selected Pocket Option OTC asset", type="primary", disabled=not bool(symbol)):
@@ -513,18 +513,38 @@ if st.session_state.pocket_history:
     diagnostics = result.get("diagnostics")
     if diagnostics:
         with st.expander("Why this decision? — signal diagnostics", expanded=result["decision"] == "NO TRADE"):
-            st.write("**CALL setup:** " + ("All technical conditions passed." if diagnostics["call_conditions_met"] else "Not all conditions passed."))
-            for condition in diagnostics["call_failed_conditions"]:
-                st.write(f"- CALL: {condition}")
-            st.write("**PUT setup:** " + ("All technical conditions passed." if diagnostics["put_conditions_met"] else "Not all conditions passed."))
-            for condition in diagnostics["put_failed_conditions"]:
-                st.write(f"- PUT: {condition}")
-            st.write("**Volatility filter:** " + ("Blocked the signal." if diagnostics["volatility_blocked"] else "Passed."))
-            if diagnostics["volatility_blocked"]:
-                st.warning(
-                    f"14-bar range {result['features']['range_14_pct']:.3f}% exceeds "
-                    f"the {diagnostics['range_limit_pct']:.2f}% limit."
+            if diagnostics.get("rules_version") == "weighted-majority-v2":
+                st.caption("Weighted Standard v2 • evidence scores, not win probabilities.")
+                score_cols = st.columns(3)
+                score_cols[0].metric("CALL score", f'{diagnostics["call_score"]:.2f}/6')
+                score_cols[1].metric("PUT score", f'{diagnostics["put_score"]:.2f}/6')
+                score_cols[2].metric("Score margin", f'{diagnostics["score_margin"]:.2f}')
+                st.caption(
+                    f'Volatility adjustment: -{diagnostics["volatility_penalty"]:.2f} points • '
+                    f'CALL directional inputs: {diagnostics["call_votes"]} • '
+                    f'PUT directional inputs: {diagnostics["put_votes"]}'
                 )
+                st.write("**CALL evidence**")
+                st.json(diagnostics.get("call_components", {}))
+                st.write("**PUT evidence**")
+                st.json(diagnostics.get("put_components", {}))
+                if diagnostics.get("failed_conditions"):
+                    st.info("Why no trade: " + " ".join(diagnostics["failed_conditions"]))
+            else:
+                # Compatibility path for the isolated legacy Relaxed TEST profile.
+                st.write("**CALL setup:** " + ("All technical conditions passed." if diagnostics.get("call_conditions_met") else "Not all conditions passed."))
+                for condition in diagnostics.get("call_failed_conditions", []):
+                    st.write(f"- CALL: {condition}")
+                st.write("**PUT setup:** " + ("All technical conditions passed." if diagnostics.get("put_conditions_met") else "Not all conditions passed."))
+                for condition in diagnostics.get("put_failed_conditions", []):
+                    st.write(f"- PUT: {condition}")
+                blocked = bool(diagnostics.get("volatility_blocked", False))
+                st.write("**Volatility filter:** " + ("Blocked the signal." if blocked else "Passed."))
+                if blocked:
+                    st.warning(
+                        f"14-bar range {result['features']['range_14_pct']:.3f}% exceeds "
+                        f"the {diagnostics.get('range_limit_pct', 0):.2f}% limit."
+                    )
 
     review = result.get("ai_review", {})
     st.subheader("AI review")
