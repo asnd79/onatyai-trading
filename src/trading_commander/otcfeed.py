@@ -100,7 +100,12 @@ def build_otcfeed_snapshot(api_key: str, symbol: str, timeframe: str = "1m"):
     bars = []
     for row in complete_rows:
         try:
-            stamp = int(row["time"])
+            raw_stamp = row["time"]
+            if isinstance(raw_stamp, bool):
+                raise FreeFeedError("OTCFeed returned a boolean candle timestamp; signal blocked.")
+            stamp = int(raw_stamp)
+            if isinstance(raw_stamp, float) and raw_stamp != stamp:
+                raise FreeFeedError("OTCFeed returned a fractional candle timestamp; signal blocked.")
             if any(isinstance(row[key], bool) for key in ("open", "high", "low", "close")):
                 raise FreeFeedError("OTCFeed returned boolean OHLC values; signal blocked.")
             bar = {
