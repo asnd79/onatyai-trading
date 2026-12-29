@@ -14,7 +14,7 @@ This is an engineering backlog, not a promise of profitability. All work remains
 | 8 | Capture exact payout quote/source/time on each virtual entry | Trade preserves payout provenance; payout value remains fixed at entry | Implemented in PR #33 |
 | 9 | Verify expiry/settlement timing against broker demo evidence | No reliable broker-side timing evidence currently available | Blocked on evidence |
 | 10 | Make trade opening and settlement idempotent under repeated reruns | Snapshot deduplication and CLOSED-state settlement regression tests | Existing guard strengthened in PR #33 |
-| 11 | Add versioned paper-account state migration | Legacy account structures load with backward-compatibility tests | Planned |
+| 11 | Add versioned paper-account state migration | Legacy account structures migrate without data loss; invalid/future states fail closed | Implemented in PR #35 |
 | 12 | Add durable paper journal export/import validation | Round-trip CSV schema and duplicate-ID tests | Planned |
 | 13 | Expand risk tests for simultaneous open exposure and daily drawdown boundaries | Tests cover 3-open cap, daily stop, loss streak, and settlement while paused | Expanded in PR #33 |
 | 14 | Add out-of-sample walk-forward evaluation | Requires sufficient licensed timestamped OTC history; no fabricated results | Blocked on data |
