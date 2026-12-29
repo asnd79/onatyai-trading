@@ -190,6 +190,7 @@ if catalogue and otcfeed_key:
             {
                 "Instrument": row["symbol"],
                 "Decision": row["decision"],
+                "Error code": row.get("error_code", ""),
                 "Price": row.get("price"),
                 "Feed age (s)": row.get("feed_age_seconds"),
                 "Reason": row["reason"],

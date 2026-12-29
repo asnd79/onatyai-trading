@@ -9,6 +9,25 @@ def _quota_error(detail: str) -> bool:
     lowered = detail.lower()
     return ("http 429" in lowered or "daily request or instrument limit reached" in lowered or "quota exceeded" in lowered or "quota exhausted" in lowered or "charts a day" in lowered or "today you opened" in lowered)
 
+def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
+    """Return a stable category/code and whether a later cycle may retry."""
+    lowered = str(detail).lower()
+    if _quota_error(detail):
+        return "QUOTA EXCEEDED", "QUOTA_EXHAUSTED", False
+    if "http 401" in lowered or "api key" in lowered or "authentication" in lowered:
+        return "AUTH ERROR", "AUTHENTICATION_FAILED", False
+    if ("http 403" in lowered or "plan does not include" in lowered or "not included in your plan" in lowered or "unavailable on this plan" in lowered or "plan_required" in lowered):
+        return "PLAN RESTRICTION", "PLAN_RESTRICTED", False
+    if any(token in lowered for token in ("timeout", "connection", "urlopen error", "http 5")):
+        return "PROVIDER UNAVAILABLE", "PROVIDER_UNAVAILABLE", True
+    if any(token in lowered for token in (
+        "malformed candle", "invalid candle", "missing minutes", "stale",
+        "fewer than 30 completed", "invalid response", "invalid candle list",
+    )):
+        return "INVALID DATA", "INVALID_MARKET_DATA", False
+    return "NO DATA", "UNKNOWN_PROVIDER_ERROR", False
+
+
 def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standard", secondary_api_key: str = "", payout_by_symbol: dict | None = None) -> dict:
     """Scan at most five OTC symbols; secondary key is attempted once after primary HTTP 429."""
     if not api_key or not api_key.strip():
@@ -37,12 +56,12 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
         except Exception as exc:
             detail = str(exc)
             requests_used += 2 if "secondary key attempt failed" in detail.lower() else 1
-            low = detail.lower()
-            if _quota_error(detail): status = "QUOTA EXCEEDED"
-            elif "403" in low or "plan does not include" in low or "plan_required" in low: status = "PLAN RESTRICTION"
-            elif "401" in low or "api key" in low: status = "AUTH ERROR"
-            else: status = "NO DATA"
-            results.append({"symbol": symbol, "decision": status, "reason": detail})
+            status, error_code, retryable = _classify_provider_error(detail)
+            results.append({
+                "symbol": symbol, "decision": status, "reason": detail,
+                "error_code": error_code, "error_category": status,
+                "retryable_on_later_cycle": retryable,
+            })
     ranked = sorted(results, key=lambda row: (row["decision"] not in {"CALL", "PUT"}, row.get("feed_age_seconds", float("inf"))))
     no_trade = Counter(row["reason"] for row in results if row["decision"] == "NO TRADE")
     issues = Counter(row["decision"] for row in results if row["decision"] not in {"CALL", "PUT", "NO TRADE"})
@@ -50,7 +69,7 @@ def scan_otc_symbols(api_key: str, symbols: list[str], entry_mode: str = "standa
         "results": ranked, "requested": len(unique_symbols), "requests_used": requests_used,
         "signals": sum(row["decision"] in {"CALL", "PUT"} for row in results),
         "no_trade_reasons": [{"reason": reason, "count": count} for reason, count in no_trade.most_common()],
-        "blocked_or_missing": sum(row["decision"] in {"BLOCKED", "NO DATA", "QUOTA EXCEEDED", "PLAN RESTRICTION", "AUTH ERROR"} for row in results),
+        "blocked_or_missing": sum(1 for row in results if row["decision"] not in {"CALL", "PUT", "NO TRADE"}),
         "issue_counts": dict(issues), "quota_blocked": issues.get("QUOTA EXCEEDED", 0) > 0,
         "note": "Secondary key is attempted once only after primary HTTP 429; other errors never trigger failover. Research only.",
     }
