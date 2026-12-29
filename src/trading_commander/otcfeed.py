@@ -74,7 +74,7 @@ def get_pocket_option_catalogue() -> list[dict]:
             "symbol": symbol,
             "name": str(row.get("name") or symbol),
             "payout": payout,
-            "payout_observed_at": datetime.now(timezone.utc).isoformat() if payout is not None else None,
+            "payout_observed_at": row.get("payout_observed_at") if payout is not None else None,
             "status": status or "unknown",
         })
     if not catalogue:
