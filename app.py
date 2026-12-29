@@ -131,7 +131,7 @@ if "signal_journal" not in st.session_state:
     st.session_state.signal_journal = []
 if "paper_account" not in st.session_state:
     st.session_state.paper_account = new_paper_account(1000.0)
-else:
+elif st.session_state.paper_account.get("schema_version") != 2:
     try:
         st.session_state.paper_account = migrate_paper_account(st.session_state.paper_account)
     except ValueError as exc:
