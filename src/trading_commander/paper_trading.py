@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from math import isfinite
 from uuid import uuid4
 
@@ -25,7 +25,7 @@ def new_paper_account(initial_balance: float = 1000.0) -> dict:
     if not isfinite(initial_balance) or initial_balance <= 0:
         raise ValueError("Initial virtual balance must be a finite positive number.")
     return {
-        "schema_version": 2, "initial_balance": float(initial_balance), "balance": float(initial_balance),
+        "schema_version": 3, "initial_balance": float(initial_balance), "balance": float(initial_balance),
         "equity_peak": float(initial_balance), "day_start_balance": float(initial_balance),
         "day": datetime.now(timezone.utc).date().isoformat(), "trades": [],
         "seen_snapshots": [], "loss_streak": 0, "paused": False,
@@ -33,7 +33,7 @@ def new_paper_account(initial_balance: float = 1000.0) -> dict:
     }
 
 
-PAPER_ACCOUNT_SCHEMA_VERSION = 2
+PAPER_ACCOUNT_SCHEMA_VERSION = 3
 
 
 def migrate_paper_account(account: dict) -> dict:
@@ -133,9 +133,13 @@ def migrate_paper_account(account: dict) -> dict:
             timestamp = trade.get(field)
             if timestamp:
                 try:
-                    _parse_time(str(timestamp))
+                    parsed_timestamp = _parse_time(str(timestamp))
                 except (TypeError, ValueError, OverflowError) as exc:
                     raise ValueError(f"Paper trade {field} is invalid; original state was preserved.") from exc
+                # Schema v1/v2 stored candle-open timestamps although the entry/exit
+                # prices were completed-candle closes. Shift both to the actual close.
+                if version < 3:
+                    trade[field] = (parsed_timestamp + timedelta(seconds=60)).isoformat()
 
         if status == "CLOSED" and trade.get("outcome") not in {"WIN", "LOSS", "TIE"}:
             raise ValueError("Closed paper trade outcome is invalid; original state was preserved.")
@@ -240,26 +244,49 @@ def _parse_time(value: str) -> datetime:
 
 
 def settle_due_trades(account: dict, symbol_prices: dict[str, dict]) -> int:
-    """Settle on the first newer completed-candle close; never use the entry candle."""
+    """Settle only at the exact one-minute expiry close; never substitute a later candle."""
     settled = 0
     for trade in account.get("trades", []):
         if not isinstance(trade, dict) or trade.get("status") != "OPEN":
             continue
         quote = symbol_prices.get(trade.get("symbol")) if isinstance(symbol_prices, dict) else None
-        if not isinstance(quote, dict) or quote.get("price") is None or not quote.get("observed_at"):
+        if not isinstance(quote, dict):
             continue
         if trade.get("decision") not in {"CALL", "PUT"}:
             continue
         try:
-            exit_time = _parse_time(str(quote["observed_at"]))
             entry_time = _parse_time(trade["entry_time"])
-            exit_price = float(quote["price"])
+            target_exit_time = entry_time + timedelta(minutes=1)
+            if "candles" in quote:
+                candidates = quote.get("candles")
+                if not isinstance(candidates, list):
+                    continue
+                expiry_candle = next(
+                    (
+                        candle for candle in candidates
+                        if isinstance(candle, dict)
+                        and candle.get("observed_at")
+                        and _parse_time(str(candle["observed_at"])) == target_exit_time
+                    ),
+                    None,
+                )
+                if expiry_candle is None or expiry_candle.get("close") is None:
+                    continue
+                exit_time = target_exit_time
+                exit_price = float(expiry_candle["close"])
+            else:
+                if quote.get("price") is None or not quote.get("observed_at"):
+                    continue
+                exit_time = _parse_time(str(quote["observed_at"]))
+                if exit_time != target_exit_time:
+                    continue
+                exit_price = float(quote["price"])
             entry_price = float(trade["entry_price"])
             stake = float(trade["stake"])
             payout = float(trade["payout_rate"])
         except (KeyError, TypeError, ValueError, OverflowError):
             continue
-        if exit_time <= entry_time or not all(isfinite(value) for value in (exit_price, entry_price, stake, payout)) or exit_price <= 0 or entry_price <= 0 or stake <= 0 or not 0 < payout <= 1:
+        if exit_time != target_exit_time or not all(isfinite(value) for value in (exit_price, entry_price, stake, payout)) or exit_price <= 0 or entry_price <= 0 or stake <= 0 or not 0 < payout <= 1:
             continue
         if trade["decision"] == "CALL":
             outcome = "WIN" if exit_price > entry_price else "LOSS" if exit_price < entry_price else "TIE"

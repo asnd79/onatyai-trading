@@ -245,3 +245,34 @@ def test_snapshot_rejects_boolean_ohlc_values(monkeypatch, field):
     monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
     with pytest.raises(FreeFeedError, match="boolean OHLC"):
         feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
+
+
+def test_snapshot_observation_time_is_completed_candle_close_not_open(monkeypatch):
+    candles = _candles()
+    expected_close = datetime.fromtimestamp(candles[-1]["time"] + 60, timezone.utc)
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    snapshot, features = feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
+    assert snapshot.observed_at == expected_close
+    assert features["observed_at_utc"] == expected_close.isoformat()
+    assert features["completed_candle_closes"][-1] == {
+        "observed_at": expected_close.isoformat(),
+        "close": candles[-1]["close"],
+    }
+
+
+@pytest.mark.parametrize("bad_timestamp", [True, 1798416000.5])
+def test_snapshot_rejects_boolean_or_fractional_timestamps(monkeypatch, bad_timestamp):
+    candles = _candles()
+    candles[-1]["time"] = bad_timestamp
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    with pytest.raises(FreeFeedError, match="timestamp"):
+        feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
+
+
+def test_snapshot_blocks_one_minute_feed_older_than_90_seconds(monkeypatch):
+    candles = _candles()
+    for row in candles:
+        row["time"] -= 120
+    monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
+    with pytest.raises(FreeFeedError, match="stale"):
+        feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
