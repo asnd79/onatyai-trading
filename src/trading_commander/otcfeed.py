@@ -25,16 +25,23 @@ def _get_json(path: str, api_key: str = "", params: dict | None = None) -> dict:
             payload = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
+        provider_code = None
         try:
-            detail = json.loads(body).get("error", body)
+            error_payload = json.loads(body)
+            detail = error_payload.get("error", body) if isinstance(error_payload, dict) else body
+            provider_code = error_payload.get("code") if isinstance(error_payload, dict) else None
         except Exception:
             detail = body
         if exc.code == 401:
             message = "OTCFeed rejected the API key (HTTP 401). Check OTCFEED_API_KEY."
         elif exc.code == 403:
-            message = "OTCFeed denied this request (HTTP 403). The free plan does not include this endpoint or instrument."
+            message = "OTCFeed denied this request (HTTP 403). Check the plan and symbol access; no quota failover is allowed."
+        elif exc.code == 429 and provider_code == "daily_quota_exceeded":
+            message = "OTCFeed daily request quota exhausted (daily_quota_exceeded, HTTP 429). Wait for the UTC daily reset."
+        elif exc.code == 429 and provider_code == "rate_limited":
+            message = "OTCFeed per-minute rate limit reached (rate_limited, HTTP 429). Respect Retry-After; do not switch API keys."
         elif exc.code == 429:
-            message = "OTCFeed daily request or instrument limit reached (HTTP 429). Wait for the UTC daily reset."
+            message = f"OTCFeed returned an unclassified HTTP 429 (provider code: {provider_code or 'unknown'}); quota failover is not permitted."
         else:
             message = f"OTCFeed request failed (HTTP {exc.code})."
         raise FreeFeedError(f"{message} Provider detail: {detail}") from exc
