@@ -37,7 +37,7 @@ st.title(ui("AI Trading Commander", "قائد التداول بالذكاء ال
 st.caption(ui("Pocket Option OTC only • OTCFeed market data • Gemini + Groq review • fully automatic virtual paper trading only", "تداول Pocket Option OTC فقط • بيانات السوق من OTCFeed • مراجعة Gemini وGroq • تداول افتراضي آلي بالكامل فقط"))
 st.warning(
     ui("Research simulation only. Paper Trading uses virtual funds; no Pocket Option login or real orders. ", "محاكاة بحثية فقط. يستخدم التداول الورقي أموالاً افتراضية؛ لا يوجد تسجيل دخول إلى Pocket Option أو تنفيذ أوامر حقيقية. ")
-    ui("Results use OTCFeed candles and are not a verified broker win rate.", "تعتمد النتائج على شموع OTCFeed ولا تمثل نسبة نجاح موثقة لدى الوسيط.")
+    + ui("Results use OTCFeed candles and are not a verified broker win rate.", "تعتمد النتائج على شموع OTCFeed ولا تمثل نسبة نجاح موثقة لدى الوسيط.")
 )
 
 
