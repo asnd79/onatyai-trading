@@ -59,8 +59,9 @@ def build_data_quality(features: dict, *, timeframe_seconds: int | None = None) 
         "missing_intervals": gaps,
         "validation_status": "PASS" if validated else "NOT_VERIFIED",
         "timeframe_seconds": timeframe,
-        "timeframe_status": "PASS" if timeframe_valid else (
-            "LEGACY_DEFAULT" if timeframe_source == "legacy_default" else "INVALID"
+        "timeframe_status": (
+            "LEGACY_DEFAULT" if timeframe_source == "legacy_default"
+            else "PASS" if timeframe_valid else "INVALID"
         ),
     }
     passed = sum((freshness == "FRESH", sample == "PASS", continuity == "PASS", validated))
