@@ -564,7 +564,7 @@ if st.session_state.paper_account["trades"]:
                        "paper_trading_journal.csv", "text/csv")
 
 st.info(
-    "Standard uses weighted directional evidence from SMA trend, 5-minute momentum, RSI and 1-minute movement. "
+    "Standard Balanced uses weighted directional evidence from SMA trend, 5-minute momentum, RSI and 1-minute movement. Small counter-moves receive partial rather than zero support. "
     "Volatility reduces the score gradually rather than applying a fixed hard cutoff. Flat or closely tied evidence returns NO TRADE. "
     "The isolated Relaxed TEST profile retains its separate legacy rules and is not used by AUTO. Demo / virtual mode only."
 )
@@ -663,7 +663,7 @@ if st.session_state.pocket_history:
     if diagnostics:
         with st.expander("Why this decision? — signal diagnostics", expanded=result["decision"] == "NO TRADE"):
             if diagnostics.get("rules_version") == "weighted-majority-v2":
-                st.caption("Weighted Standard v2 • evidence scores, not win probabilities.")
+                st.caption("Weighted Standard v2 Balanced • small counter-moves reduce support instead of automatically vetoing a direction. Evidence scores are not win probabilities.")
                 score_cols = st.columns(3)
                 score_cols[0].metric("CALL score", f'{diagnostics["call_score"]:.2f}/6')
                 score_cols[1].metric("PUT score", f'{diagnostics["put_score"]:.2f}/6')
