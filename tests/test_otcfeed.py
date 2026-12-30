@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+from io import BytesIO
+from urllib.error import HTTPError
 import pytest
 
 import trading_commander.otcfeed as feed
@@ -146,7 +148,7 @@ def test_quota_failover_uses_secondary_only_after_http_429(monkeypatch):
     def fake_snapshot(key, symbol, timeframe):
         calls.append(key)
         if key == "primary":
-            raise FreeFeedError("OTCFeed daily request or instrument limit reached (HTTP 429).")
+            raise FreeFeedError("OTCFeed daily request quota exhausted (daily_quota_exceeded, HTTP 429).")
         return _snapshot_and_features_for_failover()
     monkeypatch.setattr("trading_commander.free_engine.build_otcfeed_snapshot", fake_snapshot)
     from trading_commander.free_engine import analyze_otcfeed_mode
@@ -178,23 +180,32 @@ def _snapshot_and_features_for_failover():
     return snap, features
 
 
-def test_quota_failover_uses_secondary_for_explicit_daily_chart_403(monkeypatch):
+def test_quota_failover_does_not_run_for_http_429_minute_rate_limit(monkeypatch):
     calls = []
     def fake_snapshot(key, symbol, timeframe):
         calls.append(key)
-        if key == "primary":
-            raise FreeFeedError(
-                "OTCFeed denied this request (HTTP 403). Free plan: 5 charts a day. Today you opened 5."
-            )
-        return _snapshot_and_features_for_failover()
+        raise FreeFeedError(
+            "OTCFeed per-minute rate limit reached (rate_limited, HTTP 429). Respect Retry-After."
+        )
 
     monkeypatch.setattr("trading_commander.free_engine.build_otcfeed_snapshot", fake_snapshot)
     from trading_commander.free_engine import analyze_otcfeed_mode
-    result = analyze_otcfeed_mode("primary", "po.EURUSD_otc", secondary_api_key="secondary")
+    with pytest.raises(FreeFeedError, match="rate_limited"):
+        analyze_otcfeed_mode("primary", "po.EURUSD_otc", secondary_api_key="secondary")
+    assert calls == ["primary"]
 
-    assert calls == ["primary", "secondary"]
-    assert result["data_source_key"] == "secondary"
-    assert result["provider_requests"] == 2
+
+def test_quota_failover_does_not_run_for_generic_http_429(monkeypatch):
+    calls = []
+    def fake_snapshot(key, symbol, timeframe):
+        calls.append(key)
+        raise FreeFeedError("OTCFeed returned an unclassified HTTP 429 (provider code: unknown).")
+
+    monkeypatch.setattr("trading_commander.free_engine.build_otcfeed_snapshot", fake_snapshot)
+    from trading_commander.free_engine import analyze_otcfeed_mode
+    with pytest.raises(FreeFeedError, match="unclassified HTTP 429"):
+        analyze_otcfeed_mode("primary", "po.EURUSD_otc", secondary_api_key="secondary")
+    assert calls == ["primary"]
 
 
 def test_quota_failover_does_not_run_for_unrelated_http_403(monkeypatch):
@@ -339,3 +350,28 @@ def test_snapshot_still_blocks_when_contiguous_suffix_is_too_short(monkeypatch):
     monkeypatch.setattr(feed, "_get_json", lambda *a, **k: {"ok": True, "candles": candles})
     with pytest.raises(FreeFeedError, match="latest continuous segment has 4 completed candles"):
         feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
+
+
+@pytest.mark.parametrize("provider_code, expected_marker", [
+    ("daily_quota_exceeded", "daily_quota_exceeded"),
+    ("rate_limited", "rate_limited"),
+])
+def test_get_json_preserves_documented_http_429_code(monkeypatch, provider_code, expected_marker):
+    body = json.dumps({
+        "ok": False,
+        "code": provider_code,
+        "error": "request limit reached",
+    }).encode("utf-8")
+
+    def raise_rate_limit(*args, **kwargs):
+        raise HTTPError(
+            "https://otcfeed.com/v1/candles",
+            429,
+            "Too Many Requests",
+            {},
+            BytesIO(body),
+        )
+
+    monkeypatch.setattr(feed, "urlopen", raise_rate_limit)
+    with pytest.raises(FreeFeedError, match=expected_marker):
+        feed._get_json("/v1/candles", "test-key", {"symbol": "po.EURUSD_otc"})
