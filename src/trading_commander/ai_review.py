@@ -29,7 +29,7 @@ def _post_json(url: str, headers: dict, payload: dict) -> dict:
     return data
 
 
-def _prompt(result: dict) -> str:
+def _prompt(result: dict, response_language: str = "ar") -> str:
     features = result.get("features", {})
     # Send only numerical indicators and the deterministic engine's conclusion.
     evidence = {
@@ -54,16 +54,21 @@ def _prompt(result: dict) -> str:
         "Do not issue a trade instruction and do not change the deterministic signal. "
         "Return JSON only with keys verdict (supports, uncertain, or conflicts), "
         "summary (one short sentence), and risk_flags (array of short strings). "
-        "If evidence is insufficient, choose uncertain. Data: "
+        "If evidence is insufficient, choose uncertain. "
+        + (
+            "Write summary and risk_flags in Arabic. Keep JSON keys and verdict values in English. Data: "
+            if response_language == "ar"
+            else "Write summary and risk_flags in English. Keep JSON keys and verdict values in English. Data: "
+        )
         + json.dumps(evidence, ensure_ascii=False)
     )
 
 
-def review_with_gemini(result: dict, api_key: str, model: str = "gemini-3.5-flash-lite") -> dict:
+def review_with_gemini(result: dict, api_key: str, model: str = "gemini-3.5-flash-lite", response_language: str = "ar") -> dict:
     if not api_key:
         return {"status": "not_configured"}
     payload = {
-        "contents": [{"parts": [{"text": _prompt(result)}]}],
+        "contents": [{"parts": [{"text": _prompt(result, response_language)}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1},
     }
     model = model.removeprefix("models/")
@@ -82,7 +87,7 @@ def review_with_gemini(result: dict, api_key: str, model: str = "gemini-3.5-flas
     return _validate_review(parsed)
 
 
-def review_with_groq(result: dict, api_key: str, model: str = "openai/gpt-oss-20b") -> dict:
+def review_with_groq(result: dict, api_key: str, model: str = "openai/gpt-oss-20b", response_language: str = "ar") -> dict:
     if not api_key:
         return {"status": "not_configured"}
     payload = {
@@ -130,6 +135,7 @@ def review_signal_with_models(
     result: dict, gemini_key: str = "", groq_key: str = "",
     gemini_model: str = "gemini-3.5-flash-lite",
     groq_model: str = "openai/gpt-oss-20b",
+    response_language: str = "ar",
 ) -> dict:
     reviews = {}
     for name, fn, key, model in (
@@ -140,7 +146,7 @@ def review_signal_with_models(
             reviews[name] = {"status": "not_configured"}
             continue
         try:
-            reviews[name] = fn(result, key, model)
+            reviews[name] = fn(result, key, model, response_language)
         except Exception as exc:
             reviews[name] = {"status": "unavailable", "message": str(exc)[:300]}
 
