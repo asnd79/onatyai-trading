@@ -103,6 +103,13 @@ def _weighted_standard_signal(features: dict) -> tuple[str, dict, str]:
 
     momentum_5m = features["change_5m_pct"]
     movement_1m = features["change_1m_pct"]
+    # A material 5-minute momentum conflict with the moving-average trend is
+    # a directional contradiction, not something RSI or the last candle may
+    # outweigh. Tiny counter-moves remain eligible for partial credit below.
+    strong_direction_conflict = (
+        (features["sma_5"] > features["sma_20"] and momentum_5m < -0.03)
+        or (features["sma_5"] < features["sma_20"] and momentum_5m > 0.03)
+    )
     # Small counter-moves are treated as weak opposing evidence, not an automatic
     # veto. Larger counter-moves still receive no support and can keep the model out.
     call_parts = {
@@ -129,7 +136,10 @@ def _weighted_standard_signal(features: dict) -> tuple[str, dict, str]:
 
     # One clear directional input plus a supporting weighted score is enough.
     # A flat market or a near tie remains NO TRADE.
-    if call_score >= 2.5 and call_score - put_score >= 0.75 and call_votes >= 1:
+    if strong_direction_conflict:
+        decision = "NO TRADE"
+        chosen_score = max(call_score, put_score)
+    elif call_score >= 2.5 and call_score - put_score >= 0.75 and call_votes >= 1:
         decision = "CALL"
         chosen_score = call_score
     elif put_score >= 2.5 and put_score - call_score >= 0.75 and put_votes >= 1:
@@ -152,10 +162,11 @@ def _weighted_standard_signal(features: dict) -> tuple[str, dict, str]:
         "put_votes": put_votes,
         "volatility_penalty": round(volatility_penalty, 3),
         "volatility_blocked": False,
+        "strong_direction_conflict": strong_direction_conflict,
         "call_components": call_parts,
         "put_components": put_parts,
         "failed_conditions": [] if decision != "NO TRADE" else [
-            "Directional score below 2.5, score margin below 0.75, or no directional evidence."
+            "Strong trend/momentum conflict, directional score below 2.5, score margin below 0.75, or no directional evidence."
         ],
     }
     reason = (
