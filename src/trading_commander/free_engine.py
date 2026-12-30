@@ -101,17 +101,21 @@ def _weighted_standard_signal(features: dict) -> tuple[str, dict, str]:
     rsi = features["rsi_14"]
     range_pct = features["range_14_pct"]
 
+    momentum_5m = features["change_5m_pct"]
+    movement_1m = features["change_1m_pct"]
+    # Small counter-moves are treated as weak opposing evidence, not an automatic
+    # veto. Larger counter-moves still receive no support and can keep the model out.
     call_parts = {
         "trend": 2.0 if features["sma_5"] > features["sma_20"] else 0.0,
-        "momentum_5m": 2.0 if features["change_5m_pct"] > 0 else 0.0,
+        "momentum_5m": 2.0 if momentum_5m > 0 else 0.5 if -0.03 <= momentum_5m < 0 else 0.0,
         "rsi": 1.0 if 52 <= rsi <= 72 else 0.5 if 48 <= rsi < 52 or 72 < rsi <= 78 else 0.0,
-        "movement_1m": 1.0 if features["change_1m_pct"] > 0 else 0.0,
+        "movement_1m": 1.0 if movement_1m > 0 else 0.25 if -0.02 <= movement_1m < 0 else 0.0,
     }
     put_parts = {
         "trend": 2.0 if features["sma_5"] < features["sma_20"] else 0.0,
-        "momentum_5m": 2.0 if features["change_5m_pct"] < 0 else 0.0,
+        "momentum_5m": 2.0 if momentum_5m < 0 else 0.5 if 0 < momentum_5m <= 0.03 else 0.0,
         "rsi": 1.0 if 28 <= rsi <= 48 else 0.5 if 22 <= rsi < 28 or 48 < rsi <= 52 else 0.0,
-        "movement_1m": 1.0 if features["change_1m_pct"] < 0 else 0.0,
+        "movement_1m": 1.0 if movement_1m < 0 else 0.25 if 0 < movement_1m <= 0.02 else 0.0,
     }
 
     # Volatility reduces confidence gradually; it no longer blocks every otherwise
@@ -137,7 +141,9 @@ def _weighted_standard_signal(features: dict) -> tuple[str, dict, str]:
 
     diagnostics = {
         "rules_version": "weighted-majority-v2",
-        "scoring_method": "weighted evidence, not probability",
+        "scoring_method": "weighted evidence with partial credit for small counter-moves; not probability",
+        "signal_policy": "balanced-small-counter-move-v1",
+        "small_counter_move_tolerance": {"momentum_5m_pct": 0.03, "movement_1m_pct": 0.02},
         "call_score": round(call_score, 3),
         "put_score": round(put_score, 3),
         "score_scale_max": 6.0,
@@ -175,7 +181,7 @@ def _evaluate(snapshot, features: dict, entry_mode: str = "standard") -> dict:
 
     if entry_mode == "standard":
         decision, diagnostics, reason = _weighted_standard_signal(features)
-        profile_label = "Weighted Standard v2"
+        profile_label = "Weighted Standard v2 • Balanced"
     else:
         # Keep the experimental profile isolated from AUTO; it is not a production entry path.
         profile_label = "Relaxed Entry TEST"
