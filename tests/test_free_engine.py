@@ -448,6 +448,7 @@ def test_standard_blocks_put_when_strong_five_minute_momentum_is_bullish():
 
 
 
+# Regression coverage for the current Standard weighted-evidence contract.
 @pytest.mark.parametrize(
     "features, expected",
     [
