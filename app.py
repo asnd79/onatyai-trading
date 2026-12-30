@@ -63,6 +63,12 @@ with st.sidebar:
         key="ai_model_response_language",
     )
     model_language = "ar" if model_language_label == "العربية" else "en"
+    previous_model_language = st.session_state.get("_last_ai_model_language")
+    model_language_changed = (
+        previous_model_language is not None
+        and previous_model_language != model_language
+    )
+    st.session_state["_last_ai_model_language"] = model_language
     otcfeed_key = secret("OTCFEED_API_KEY")
     otcfeed_key_2 = secret("OTCFEED_API_KEY_2")
     gemini_key = secret("GEMINI_API_KEY", "GOOGLE_API_KEY")
@@ -614,6 +620,23 @@ if st.button("Analyze selected Pocket Option OTC asset", type="primary", disable
         st.session_state.pocket_history = st.session_state.pocket_history[:100]
     except Exception as exc:
         st.error(f"Analysis blocked: {exc}")
+
+# Rebuild the latest AI commentary in the newly selected language from the
+# already-validated snapshot. This does not fetch candles or alter CALL/PUT.
+if model_language_changed and st.session_state.pocket_history:
+    latest_result = st.session_state.pocket_history[0]["result"]
+    if latest_result.get("decision") in {"CALL", "PUT"}:
+        with st.spinner("Updating the latest AI review in the selected language..."):
+            latest_result["ai_review"] = review_signal_with_models(
+                latest_result,
+                gemini_key=gemini_key,
+                groq_key=groq_key,
+                gemini_model=gemini_model,
+                groq_model=groq_model,
+                response_language=model_language,
+            )
+        st.session_state.pocket_history[0]["result"] = latest_result
+    st.session_state["_last_ai_review_language"] = model_language
 
 # Outcomes are manually verified by the user against Pocket Option Demo.
 st.divider()
