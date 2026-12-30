@@ -56,6 +56,13 @@ def load_otc_catalogue():
 
 with st.sidebar:
     st.header("Pocket Option OTC")
+    model_language_label = st.selectbox(
+        "AI model response language",
+        options=["English", "العربية"],
+        index=0,
+        key="ai_model_response_language",
+    )
+    model_language = "ar" if model_language_label == "العربية" else "en"
     otcfeed_key = secret("OTCFEED_API_KEY")
     otcfeed_key_2 = secret("OTCFEED_API_KEY_2")
     gemini_key = secret("GEMINI_API_KEY", "GOOGLE_API_KEY")
@@ -583,6 +590,7 @@ if st.button("Analyze selected Pocket Option OTC asset", type="primary", disable
                     groq_key=groq_key,
                     gemini_model=gemini_model,
                     groq_model=groq_model,
+                    response_language=model_language,
                 )
         else:
             result["ai_review"] = {
