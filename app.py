@@ -98,8 +98,8 @@ else:
                 "At least 92%": "Yes" if rate is not None and rate >= 0.92 else ("No" if rate is not None else "Unknown"),
                 "Status": item.get("status", "unknown"),
             })
-        with st.expander("OTC payout table • live catalogue", expanded=False):
-            st.caption("Payouts are supplied by OTCFeed's public catalogue; they may change and are not guaranteed execution returns.")
+        with st.expander("OTC payout table • latest catalogue snapshot", expanded=False):
+            st.caption("Payouts are supplied by OTCFeed's public catalogue. This table may be cached for up to 30 minutes; values can change and are not guaranteed execution returns.")
             st.dataframe(payout_rows, use_container_width=True, hide_index=True)
             valid_rates = [normalize_payout_rate(item.get("payout")) for item in catalogue]
             valid_rates = [rate for rate in valid_rates if rate is not None]

@@ -232,16 +232,8 @@ def analyze_otcharts_mode(api_key: str, symbol: str, timeframe: int = 60) -> dic
 
 
 def _quota_exhausted(error: Exception) -> bool:
-    """Recognize explicit provider quota responses without retrying generic 403 errors."""
-    message = str(error).lower()
-    return any(marker in message for marker in (
-        "http 429",
-        "daily request or instrument limit reached",
-        "quota exceeded",
-        "charts a day",
-        "today you opened",
-        "daily chart limit",
-    ))
+    """Only a documented daily-quota code may trigger secondary-key failover."""
+    return "daily_quota_exceeded" in str(error).lower()
 
 
 def analyze_otcfeed_mode(
@@ -284,6 +276,6 @@ def analyze_otcfeed_mode(
         result.update({
             "data_source_key": "secondary",
             "provider_requests": 2,
-            "failover_reason": "Primary OTCFeed key reached its request/rate limit.",
+            "failover_reason": "Primary OTCFeed returned the documented daily_quota_exceeded code.",
         })
         return result
