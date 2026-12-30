@@ -185,7 +185,7 @@ else:
             })
         with st.expander(ui("OTC payout table • latest catalogue snapshot"), expanded=False):
             st.caption(ui("Payouts are supplied by OTCFeed's public catalogue. This table may be cached for up to 30 minutes; values can change and are not guaranteed execution returns."))
-            st.dataframe(payout_rows, use_container_width=True, hide_index=True)
+            show_dataframe(payout_rows, use_container_width=True, hide_index=True)
             valid_rates = [normalize_payout_rate(item.get("payout")) for item in catalogue]
             valid_rates = [rate for rate in valid_rates if rate is not None]
             if valid_rates:
@@ -309,7 +309,7 @@ if catalogue and otcfeed_key:
             f'{scan_result["requested"]} pair(s) checked • '
             f'{scan_result["signals"]} experimental signal(s)'
         )
-        st.dataframe([
+        show_dataframe([
             {
                 "Instrument": row["symbol"],
                 "Decision": row["decision"],
@@ -326,10 +326,10 @@ if catalogue and otcfeed_key:
         ], use_container_width=True, hide_index=True)
         if scan_result.get("no_trade_reasons"):
             st.markdown(ui("**Why the scanner returned NO TRADE**"))
-            st.dataframe(scan_result["no_trade_reasons"], use_container_width=True, hide_index=True)
+            show_dataframe(scan_result["no_trade_reasons"], use_container_width=True, hide_index=True)
         if scan_result.get("issue_counts"):
             st.markdown(ui("**Data/provider diagnostics**"))
-            st.dataframe([
+            show_dataframe([
                 {"Status": status, "Count": count}
                 for status, count in scan_result["issue_counts"].items()
             ], use_container_width=True, hide_index=True)
@@ -389,28 +389,28 @@ else:
         st.caption(f'Settlement audit rows unavailable: {audit["unavailable"]}.')
     if audit["mismatch_count"]:
         st.error(f'P/L settlement audit found {audit["mismatch_count"]} inconsistent closed trade(s). Review the journal before interpreting performance.')
-        st.dataframe(audit["mismatches"], use_container_width=True, hide_index=True)
+        show_dataframe(audit["mismatches"], use_container_width=True, hide_index=True)
     elif audit["checked"]:
         st.success(ui("Recorded P/L matches the simulator settlement rules for all auditable closed trades."))
     st.warning(performance["reliability"])
     calibration = performance["confidence_calibration"]
     st.markdown(ui("**Confidence index validation by entry-time band**"))
     st.caption(f'{calibration["scored_closed_decisions"]} closed decisions carry a saved entry-time index; {calibration["unscored_closed_decisions"]} older/unscored decisions are excluded. A band needs about {calibration["minimum_recommended_sample_per_band"]} decisions before drawing useful conclusions.')
-    st.dataframe(calibration["rows"], use_container_width=True, hide_index=True)
+    show_dataframe(calibration["rows"], use_container_width=True, hide_index=True)
     st.caption(calibration["note"])
     quality = analyze_signal_quality(st.session_state.paper_account["trades"])
     st.markdown(ui("**Signal Quality Intelligence • outcome-linked diagnostics**"))
     st.caption(f'{quality["closed_decisions"]} closed WIN/LOSS decisions analyzed. Ties, open positions and incomplete records are excluded. Segments below 30 decisions are exploratory only.')
     if quality["segments"]:
-        st.dataframe(quality["segments"], use_container_width=True, hide_index=True)
+        show_dataframe(quality["segments"], use_container_width=True, hide_index=True)
     else:
         st.info(ui("Segment analysis will populate as paper trades close with saved entry-time context."))
     st.markdown(ui("**Indicator contribution analysis (descriptive, not causal)**"))
-    st.dataframe(quality["indicator_contributions"], use_container_width=True, hide_index=True)
+    show_dataframe(quality["indicator_contributions"], use_container_width=True, hide_index=True)
     temporal = quality["chronological_validation"]
     st.markdown(ui("**Chronological stability check**"))
     if temporal["available"]:
-        st.dataframe(temporal["windows"], use_container_width=True, hide_index=True)
+        show_dataframe(temporal["windows"], use_container_width=True, hide_index=True)
         st.caption(temporal["method"] + " " + temporal["note"])
     else:
         st.info(temporal["reason"])
@@ -432,7 +432,7 @@ else:
                 "Avg loss stake": f'USD {data["average_loss_stake"]:.2f}' if data["average_loss_stake"] is not None else "—",
                 "Loss/win stake": f'{data["loss_to_win_stake_ratio"]:.2f}x' if data["loss_to_win_stake_ratio"] is not None else "—",
             })
-        st.dataframe(pair_rows, use_container_width=True, hide_index=True)
+        show_dataframe(pair_rows, use_container_width=True, hide_index=True)
 priority_labels = {
     f'{item["name"]} — {item["symbol"]}': item["symbol"]
     for item in catalogue
@@ -448,7 +448,7 @@ if priority_symbols:
         f'{priority_view["exploration_count"]} pair(s) remain in fair exploration. '
         "This is historical ordering, not a predicted win probability or a live signal."
     )
-    st.dataframe([{
+    show_dataframe([{
         "Priority": row["priority"], "Pair": row["symbol"], "Status": row["status"],
         "Closed W/L": f'{row["wins"]}/{row["losses"]}',
         "Win rate": f'{row["win_rate_pct"]:.1f}%' if row["win_rate_pct"] is not None else "—",
@@ -620,12 +620,12 @@ def _paper_automation_cycle():
             f'Last cycle: {account["last_cycle_at"]} UTC • '
             f'{result["requested"]} data requests • {opened} virtual entries • {settled} settled.'
         )
-        st.dataframe([
+        show_dataframe([
             {"Pair": row["symbol"], "Signal": row["decision"], "Confidence index": row.get("signal_confidence", {}).get("index"), "Confidence basis": row.get("signal_confidence", {}).get("label", "—"), "Timeframe": row.get("signal_confidence", {}).get("context", {}).get("timeframe_alignment", "—"), "Market regime": row.get("signal_confidence", {}).get("context", {}).get("market_regime", "—"), "Price": row.get("price"), "Reason": row["reason"]}
             for row in result["results"]
         ], use_container_width=True, hide_index=True)
         if account["trades"]:
-            st.dataframe([
+            show_dataframe([
                 {"Time": t["entry_time"], "Pair": t["symbol"], "Direction": t["decision"],
                  "Entry": t["entry_price"], "Stake": t["stake"], "Status": t["status"],
                  "Outcome": t["outcome"], "P/L": t["pnl"]}
@@ -731,7 +731,7 @@ if journal:
     if st.button(ui("Save verified outcome")):
         st.session_state.signal_journal = [set_outcome(item, outcome) if item["id"] == chosen_id else item for item in journal]
         st.rerun()
-    st.dataframe([{key: item[key] for key in ("recorded_at", "symbol", "decision", "price", "outcome", "outcome_recorded_at")} for item in journal], use_container_width=True, hide_index=True)
+    show_dataframe([{key: item[key] for key in ("recorded_at", "symbol", "decision", "price", "outcome", "outcome_recorded_at")} for item in journal], use_container_width=True, hide_index=True)
     output = io.StringIO()
     fields = ["id", "recorded_at", "observed_at", "symbol", "decision", "price", "reason", "outcome", "outcome_recorded_at"]
     writer = csv.DictWriter(output, fieldnames=fields)
@@ -822,7 +822,7 @@ if st.session_state.pocket_history:
         st.json(result["features"])
 
     st.subheader(ui("Recent signal history", "سجل الإشارات الأخيرة"))
-    st.dataframe([
+    show_dataframe([
         {
             "UTC": row["time"],
             "Instrument": row["symbol"],
