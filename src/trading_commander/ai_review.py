@@ -87,7 +87,7 @@ def review_with_gemini(result: dict, api_key: str, model: str = "gemini-3.5-flas
     return _validate_review(parsed)
 
 
-def review_with_groq(result: dict, api_key: str, model: str = "openai/gpt-oss-20b", response_language: str = "ar") -> dict:
+def review_with_groq(result: dict, api_key: str, model: str = "openai/gpt-oss-20b", response_language: str = "en") -> dict:
     if not api_key:
         return {"status": "not_configured"}
     payload = {
