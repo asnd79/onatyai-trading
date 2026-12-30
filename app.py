@@ -28,9 +28,76 @@ from trading_commander.request_budget import PAPER_DAILY_REQUEST_BUDGET, has_aut
 from trading_commander.paper_session import reset_virtual_account_state
 
 
-def ui(en: str, ar: str) -> str:
-    """Translate visible labels using the current Streamlit language selection."""
-    return ar if st.session_state.get("ai_model_response_language", "English") == "العربية" else en
+_UI_AR_TRANSLATIONS = {
+    "Application language":"لغة واجهة التطبيق","AI model response language":"لغة واجهة التطبيق",
+    "Primary key first • secondary key failover only on explicit quota responses • provider-wide limits may still apply":"تُستخدم المفاتيح الأساسية أولاً، والاحتياطي عند تجاوز الحصة فقط؛ وقد تسري حدود عامة على مزود الخدمة.",
+    "Paper trading: automatic virtual only • Broker orders: disabled":"التداول الورقي افتراضي وآلي فقط • أوامر الوسيط معطلة",
+    "Connected key found":"تم العثور على مفتاح اتصال","Not configured":"غير مُعد",
+    "OTCFeed API key not found.":"لم يتم العثور على مفتاح OTCFeed API.",
+    "Select an open Pocket Option OTC instrument":"اختر أداة OTC متاحة من Pocket Option",
+    "OTC payout table • latest catalogue snapshot":"جدول عوائد OTC • أحدث نسخة من قائمة الأدوات",
+    "Pair":"الأداة","Payout":"نسبة العائد","At least 92%":"92% أو أكثر","Status":"الحالة",
+    "Unavailable":"غير متاح","Unknown":"غير معروف","Yes":"نعم","No":"لا",
+    "Pairs currently listed at 92% or higher":"عدد الأدوات المدرجة بعائد 92% أو أكثر",
+    "Test secondary OTCFeed key (1 request)":"اختبار مفتاح OTCFeed الاحتياطي (طلب واحد)",
+    "Continuity":"استمرارية البيانات","PASS":"اجتاز","GAP / ISSUE":"فجوة / مشكلة",
+    "Missing minutes":"الدقائق المفقودة","Duplicate timestamps":"الطوابع الزمنية المكررة","Unaligned timestamps":"طوابع زمنية غير متوافقة",
+    "Instrument":"الأداة","Decision":"القرار","Error code":"رمز الخطأ","Price":"السعر","Feed age (s)":"عمر البيانات (ثانية)",
+    "Data quality":"جودة البيانات","Quality checks":"فحوص الجودة","Payout source":"مصدر العائد","Payout observed at":"وقت رصد العائد","Reason":"السبب",
+    "Why the scanner returned NO TRADE":"لماذا أعاد الماسح قرار NO TRADE","Data/provider diagnostics":"تشخيص البيانات / مزود الخدمة","Count":"العدد",
+    "Paper win rate":"نسبة نجاح التداول الورقي","95% Wilson interval":"فاصل ويلسون 95%","Net virtual P/L":"صافي الربح / الخسارة الافتراضي","Virtual ROI":"العائد على الاستثمار الافتراضي",
+    "Average win":"متوسط الربح","Average loss":"متوسط الخسارة","Gross profit / loss":"إجمالي الربح / الخسارة","Stake-weighted payout":"متوسط العائد المرجح بحجم الصفقة",
+    "Break-even win rate":"نسبة النجاح اللازمة للتعادل","Payout data coverage":"تغطية بيانات العائد","Average win / loss return":"متوسط عائد الربح / الخسارة",
+    "Stake sizing & settlement integrity audit":"مراجعة حجم المخاطرة وسلامة تسوية الصفقات","Average winning stake":"متوسط حجم صفقة رابحة","Average losing stake":"متوسط حجم صفقة خاسرة",
+    "Loss / win stake ratio":"نسبة حجم الخسارة إلى الربح","Settlement checks":"فحوص التسوية",
+    "Confidence index validation by entry-time band":"التحقق من مؤشر الثقة حسب نطاق وقت الدخول",
+    "Signal Quality Intelligence • outcome-linked diagnostics":"تحليل جودة الإشارات • تشخيص مرتبط بالنتائج",
+    "Indicator contribution analysis (descriptive, not causal)":"تحليل مساهمة المؤشرات (وصفي وليس سببياً)","Chronological stability check":"فحص الاستقرار الزمني",
+    "Performance by OTC pair":"الأداء حسب أداة OTC","Closed":"مغلقة","Wins":"رابحة","Losses":"خاسرة","Ties":"تعادل","Win rate":"نسبة النجاح","95% interval":"فاصل 95%",
+    "Net P/L":"صافي الربح / الخسارة","Avg win":"متوسط الربح","Avg loss":"متوسط الخسارة","Avg win stake":"متوسط حجم الصفقة الرابحة","Avg loss stake":"متوسط حجم الصفقة الخاسرة",
+    "Loss/win stake":"نسبة الخسارة إلى الربح","Priority":"الأولوية","Closed W/L":"الرابح / الخاسر المغلق","Wilson lower bound":"الحد الأدنى لويلسون",
+    "Break-even":"نقطة التعادل","Conservative edge":"الميزة المحافظة","Net ROI":"صافي العائد على الاستثمار","Payout coverage":"تغطية العائد",
+    "Virtual balance":"الرصيد الافتراضي","Closed trades":"الصفقات المغلقة","Wins / losses":"الرابحة / الخاسرة","Simulated win rate":"نسبة النجاح المحاكية",
+    "Start automatic paper trading":"بدء التداول الورقي الآلي","Stop automation":"إيقاف التشغيل الآلي","Reset virtual account":"إعادة ضبط الحساب الافتراضي",
+    "Download paper-trading journal (CSV)":"تنزيل سجل التداول الورقي (CSV)","Analyze selected Pocket Option OTC asset":"تحليل أداة OTC المحددة من Pocket Option",
+    "Recorded signals":"الإشارات المسجلة","Pending":"قيد الانتظار","Verified win rate":"نسبة النجاح المتحقق منها",
+    "Select a signal to record its Demo outcome":"اختر إشارة لتسجيل نتيجتها على الحساب التجريبي","Manually verified outcome":"النتيجة التي تم التحقق منها يدوياً",
+    "Save verified outcome":"حفظ النتيجة المتحقق منها","Download signal journal (CSV)":"تنزيل سجل الإشارات (CSV)",
+    "Latest technical signal":"أحدث إشارة فنية","Entry profile: Standard":"نمط الدخول: القياسي","Current payout":"نسبة العائد الحالية",
+    "Why this decision? — signal diagnostics":"لماذا صدر هذا القرار؟ — تشخيص الإشارة","CALL evidence":"أدلة CALL","PUT evidence":"أدلة PUT",
+    "AI review":"مراجعة الذكاء الاصطناعي","AI reviewers agreement":"توافق مراجعي الذكاء الاصطناعي","Assessment":"التقييم","Risk flags:":"مؤشرات المخاطر:",
+    "Technical indicators and data quality":"المؤشرات الفنية وجودة البيانات","Recent signal history":"سجل الإشارات الأخيرة","System safeguards":"ضوابط أمان النظام",
+    "UTC":"التوقيت العالمي UTC","Signal":"الإشارة","Confidence index":"مؤشر الثقة","Confidence basis":"أساس مؤشر الثقة","Timeframe":"الإطار الزمني",
+    "Market regime":"حالة السوق","Direction":"الاتجاه","Entry":"الدخول","Stake":"حجم الصفقة","Outcome":"النتيجة","P/L":"الربح / الخسارة","Time":"الوقت",
+    "CALL":"CALL","PUT":"PUT","NO TRADE":"NO TRADE","WIN":"رابحة","LOSS":"خاسرة","TIE":"تعادل","PENDING":"قيد الانتظار",
+    "UNVERIFIED":"غير متحقق منها","open":"مفتوحة","closed":"مغلقة","unknown":"غير معروف","not run":"لم يتم التشغيل",
+    "not_applicable":"لا ينطبق","ok":"ناجح","skipped":"تم التخطي","unavailable":"غير متاح"
+}
+def ui(en: str, ar: str | None = None) -> str:
+    """Translate UI text using the current application language; English is the default."""
+    if st.session_state.get("ai_model_response_language", "English") != "العربية":
+        return en
+    return ar if ar is not None else _UI_AR_TRANSLATIONS.get(en, en)
+
+
+def _translate_table(rows):
+    """Translate table headings and known categorical values without altering numeric data."""
+    if hasattr(rows, "rename") and hasattr(rows, "columns"):
+        return rows.rename(columns=lambda value: _UI_AR_TRANSLATIONS.get(str(value), str(value)))
+    if isinstance(rows, list):
+        return [
+            {
+                _UI_AR_TRANSLATIONS.get(str(key), str(key)): _UI_AR_TRANSLATIONS.get(value, value)
+                if isinstance(value, str) else value
+                for key, value in row.items()
+            } if isinstance(row, dict) else row
+            for row in rows
+        ]
+    return rows
+
+
+def show_dataframe(rows, **kwargs):
+    show_dataframe(_translate_table(rows), **kwargs)
 
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
 st.title(ui("AI Trading Commander", "قائد التداول بالذكاء الاصطناعي"))
@@ -62,7 +129,7 @@ def load_otc_catalogue():
 with st.sidebar:
     st.header(ui("Pocket Option OTC", "أدوات Pocket Option OTC"))
     model_language_label = st.selectbox(
-        ui("AI model response language", "لغة واجهة النموذج"),
+        ui("Application language", "لغة واجهة التطبيق"),
         options=["English", "العربية"],
         index=0,
         key="ai_model_response_language",
@@ -83,8 +150,8 @@ with st.sidebar:
 
     st.caption(ui("Data source: OTCFeed Pocket Option OTC", "مصدر البيانات: OTCFeed Pocket Option OTC"))
     st.caption(ui("Analysis timeframe: completed 1-minute candles", "الإطار الزمني للتحليل: شموع مكتملة لمدة دقيقة واحدة"))
-    st.caption("Primary key first • secondary key failover only on explicit quota responses • provider-wide limits may still apply")
-    st.caption("Paper trading: automatic virtual only • Broker orders: disabled")
+    st.caption(ui("Primary key first • secondary key failover only on explicit quota responses • provider-wide limits may still apply"))
+    st.caption(ui("Paper trading: automatic virtual only • Broker orders: disabled"))
     st.divider()
     st.subheader(ui("AI reviewers", "مراجعو الذكاء الاصطناعي"))
     st.write(f"Gemini: {'Connected key found' if gemini_key else 'Not configured'}")
@@ -94,17 +161,17 @@ with st.sidebar:
 catalogue = []
 symbol = None
 if not otcfeed_key:
-    st.error("OTCFeed API key not found.")
-    st.markdown("Create a free key at https://otcfeed.com/signup, then add OTCFEED_API_KEY in Streamlit → Settings → Secrets.")
+    st.error(ui("OTCFeed API key not found."))
+    st.markdown(ui("Create a free key at https://otcfeed.com/signup, then add OTCFEED_API_KEY in Streamlit → Settings → Secrets."))
 else:
     try:
-        with st.spinner("Loading Pocket Option OTC instrument catalogue..."):
+        with st.spinner(ui("Loading Pocket Option OTC instrument catalogue...")):
             catalogue = load_otc_catalogue()
         labels = {
             f'{item["name"]} — {item["symbol"]}': item["symbol"]
             for item in catalogue
         }
-        selected_label = st.selectbox("Select an open Pocket Option OTC instrument", list(labels.keys()))
+        selected_label = st.selectbox(ui("Select an open Pocket Option OTC instrument"), list(labels.keys()))
         symbol = labels[selected_label]
         st.caption(f"{len(catalogue)} Pocket Option OTC instruments listed. The free API allows candle access to 5 different pairs per UTC day.")
         payout_rows = []
@@ -116,13 +183,13 @@ else:
                 "At least 92%": "Yes" if rate is not None and rate >= 0.92 else ("No" if rate is not None else "Unknown"),
                 "Status": item.get("status", "unknown"),
             })
-        with st.expander("OTC payout table • latest catalogue snapshot", expanded=False):
-            st.caption("Payouts are supplied by OTCFeed's public catalogue. This table may be cached for up to 30 minutes; values can change and are not guaranteed execution returns.")
+        with st.expander(ui("OTC payout table • latest catalogue snapshot"), expanded=False):
+            st.caption(ui("Payouts are supplied by OTCFeed's public catalogue. This table may be cached for up to 30 minutes; values can change and are not guaranteed execution returns."))
             st.dataframe(payout_rows, use_container_width=True, hide_index=True)
             valid_rates = [normalize_payout_rate(item.get("payout")) for item in catalogue]
             valid_rates = [rate for rate in valid_rates if rate is not None]
             if valid_rates:
-                st.metric("Pairs currently listed at 92% or higher", f"{sum(rate >= 0.92 for rate in valid_rates)} / {len(valid_rates)}")
+                st.metric(ui("Pairs currently listed at 92% or higher"), f"{sum(rate >= 0.92 for rate in valid_rates)} / {len(valid_rates)}")
 
     except Exception as exc:
         st.error(f"Could not load Pocket Option OTC instruments: {exc}")
@@ -134,9 +201,9 @@ st.caption(
 )
 if otcfeed_key_2:
     diagnostic_symbol = symbol or (catalogue[0]["symbol"] if catalogue else None)
-    if st.button("Test secondary OTCFeed key (1 request)", disabled=not bool(diagnostic_symbol)):
+    if st.button(ui("Test secondary OTCFeed key (1 request)"), disabled=not bool(diagnostic_symbol)):
         try:
-            with st.spinner("Testing the secondary key with one Pocket Option OTC candle request..."):
+            with st.spinner(ui("Testing the secondary key with one Pocket Option OTC candle request...")):
                 diagnostic = test_otcfeed_api_key(otcfeed_key_2, diagnostic_symbol)
             st.success(
                 f"Secondary key authenticated • {diagnostic['symbol']} • "
@@ -144,21 +211,21 @@ if otcfeed_key_2:
             )
             st.caption(f"Latest completed candle: {diagnostic['latest_completed_utc']} UTC")
             quality_cols = st.columns(4)
-            quality_cols[0].metric("Continuity", "PASS" if diagnostic["continuity_valid"] else "GAP / ISSUE")
-            quality_cols[1].metric("Missing minutes", diagnostic["missing_minutes"])
-            quality_cols[2].metric("Duplicate timestamps", diagnostic["duplicate_timestamps"])
-            quality_cols[3].metric("Unaligned timestamps", diagnostic["unaligned_timestamps"])
+            quality_cols[0].metric(ui("Continuity"), "PASS" if diagnostic["continuity_valid"] else "GAP / ISSUE")
+            quality_cols[1].metric(ui("Missing minutes"), diagnostic["missing_minutes"])
+            quality_cols[2].metric(ui("Duplicate timestamps"), diagnostic["duplicate_timestamps"])
+            quality_cols[3].metric(ui("Unaligned timestamps"), diagnostic["unaligned_timestamps"])
             if not diagnostic["continuity_valid"]:
                 st.warning(
                     "Secondary key authenticated, but its returned sample is not continuous. "
                     "Do not use this sample for a signal; no candles were fabricated."
                 )
             else:
-                st.info("The returned sample passed timestamp continuity checks. This is a limited 30-candle diagnostic, not a full market-history guarantee.")
+                st.info(ui("The returned sample passed timestamp continuity checks. This is a limited 30-candle diagnostic, not a full market-history guarantee."))
         except Exception as exc:
             st.error(f"Secondary key test failed: {exc}")
 else:
-    st.info("Secondary key not detected. Add OTCFEED_API_KEY_2 in Streamlit Secrets to enable the one-request test.")
+    st.info(ui("Secondary key not detected. Add OTCFEED_API_KEY_2 in Streamlit Secrets to enable the one-request test."))
 
 st.subheader(ui("Market analysis", "تحليل السوق"))
 st.write(
@@ -220,10 +287,10 @@ if catalogue and otcfeed_key:
         max_selections=5,
         key="v2_scan_selection",
     )
-    if st.button("Run one-time OTC scan", disabled=not bool(scan_selection)):
+    if st.button(ui("Run one-time OTC scan"), disabled=not bool(scan_selection)):
         try:
             selected_symbols = [scan_labels[label] for label in scan_selection]
-            with st.spinner("Scanning selected OTC pairs once..."):
+            with st.spinner(ui("Scanning selected OTC pairs once...")):
                 scan_result = scan_otc_symbols(otcfeed_key, selected_symbols, secondary_api_key=otcfeed_key_2, payout_by_symbol={item["symbol"]: {"value": item.get("payout"), "observed_at": item.get("payout_observed_at")} for item in catalogue})
             st.session_state["v2_scan_result"] = scan_result
             for row in scan_result["results"]:
@@ -258,21 +325,21 @@ if catalogue and otcfeed_key:
             for row in scan_result["results"]
         ], use_container_width=True, hide_index=True)
         if scan_result.get("no_trade_reasons"):
-            st.markdown("**Why the scanner returned NO TRADE**")
+            st.markdown(ui("**Why the scanner returned NO TRADE**"))
             st.dataframe(scan_result["no_trade_reasons"], use_container_width=True, hide_index=True)
         if scan_result.get("issue_counts"):
-            st.markdown("**Data/provider diagnostics**")
+            st.markdown(ui("**Data/provider diagnostics**"))
             st.dataframe([
                 {"Status": status, "Count": count}
                 for status, count in scan_result["issue_counts"].items()
             ], use_container_width=True, hide_index=True)
         if scan_result.get("quota_blocked"):
-            st.error("OTCFeed quota/plan restriction detected. Stop further scans today to avoid wasting requests.")
+            st.error(ui("OTCFeed quota/plan restriction detected. Stop further scans today to avoid wasting requests."))
         st.caption(scan_result["note"])
 else:
-    st.info("The scanner becomes available when the OTCFeed key and instrument catalogue are available.")
+    st.info(ui("The scanner becomes available when the OTCFeed key and instrument catalogue are available."))
 
-st.info("AUTO safety policy: Standard entry rules only. Experimental Relaxed Entry is not eligible for automated paper entries until independently validated on out-of-sample OTC data.")
+st.info(ui("AUTO safety policy: Standard entry rules only. Experimental Relaxed Entry is not eligible for automated paper entries until independently validated on out-of-sample OTC data."))
 
 st.divider()
 st.subheader(ui("Automated Paper Trading • OTC only", "التداول الورقي الآلي • OTC فقط"))
@@ -285,37 +352,37 @@ paper_status = account_summary(st.session_state.paper_account)
 performance = performance_summary(st.session_state.paper_account["trades"])
 st.markdown(ui("**Statistical performance validation (closed virtual trades only)**", "**التحقق الإحصائي من الأداء (الصفقات الافتراضية المغلقة فقط)**"))
 if performance["win_rate"] is None:
-    st.info("لا توجد صفقات افتراضية مغلقة بنتائج متحققة بعد؛ لا يمكن حساب نسبة نجاح.")
+    st.info(ui("لا توجد صفقات افتراضية مغلقة بنتائج متحققة بعد؛ لا يمكن حساب نسبة نجاح."))
 else:
     stats_cols = st.columns(4)
-    stats_cols[0].metric("Paper win rate", f'{performance["win_rate"]:.1f}%')
+    stats_cols[0].metric(ui("Paper win rate"), f'{performance["win_rate"]:.1f}%')
     ci = performance["win_rate_ci95"]
-    stats_cols[1].metric("95% Wilson interval", f'{ci[0]:.1f}%–{ci[1]:.1f}%' if ci else "—")
-    stats_cols[2].metric("Net virtual P/L", f'USD {performance["net_pnl"]:.2f}')
-    stats_cols[3].metric("Virtual ROI", f'{performance["roi_pct"]:.2f}%' if performance["roi_pct"] is not None else "—")
+    stats_cols[1].metric(ui("95% Wilson interval"), f'{ci[0]:.1f}%–{ci[1]:.1f}%' if ci else "—")
+    stats_cols[2].metric(ui("Net virtual P/L"), f'USD {performance["net_pnl"]:.2f}')
+    stats_cols[3].metric(ui("Virtual ROI"), f'{performance["roi_pct"]:.2f}%' if performance["roi_pct"] is not None else "—")
     pf = f'{performance["profit_factor"]:.3f}' if performance["profit_factor"] is not None else "unavailable (no recorded losses)"
     st.caption(f'Closed: {performance["closed"]} • W/L/T: {performance["wins"]}/{performance["losses"]}/{performance["ties"]} • '
                f'Expectancy/trade: USD {performance["expectancy_per_trade"]:.3f} • Profit factor: {pf}')
     econ_cols = st.columns(4)
-    econ_cols[0].metric("Average win", f'USD {performance["average_win_pnl"]:.2f}' if performance["average_win_pnl"] is not None else "—")
-    econ_cols[1].metric("Average loss", f'USD {performance["average_loss_pnl"]:.2f}' if performance["average_loss_pnl"] is not None else "—")
-    econ_cols[2].metric("Gross profit / loss", f'USD {performance["gross_profit"]:.2f} / USD {performance["gross_loss"]:.2f}')
-    econ_cols[3].metric("Stake-weighted payout", f'{performance["weighted_average_payout"] * 100:.1f}%' if performance["weighted_average_payout"] is not None else "—")
+    econ_cols[0].metric(ui("Average win"), f'USD {performance["average_win_pnl"]:.2f}' if performance["average_win_pnl"] is not None else "—")
+    econ_cols[1].metric(ui("Average loss"), f'USD {performance["average_loss_pnl"]:.2f}' if performance["average_loss_pnl"] is not None else "—")
+    econ_cols[2].metric(ui("Gross profit / loss"), f'USD {performance["gross_profit"]:.2f} / USD {performance["gross_loss"]:.2f}')
+    econ_cols[3].metric(ui("Stake-weighted payout"), f'{performance["weighted_average_payout"] * 100:.1f}%' if performance["weighted_average_payout"] is not None else "—")
     econ_cols2 = st.columns(3)
-    econ_cols2[0].metric("Break-even win rate", f'{performance["break_even_win_rate"]:.1f}%' if performance["break_even_win_rate"] is not None else "—")
-    econ_cols2[1].metric("Payout data coverage", f'{performance["payout_coverage_pct"]:.1f}%' if performance["payout_coverage_pct"] is not None else "—")
-    econ_cols2[2].metric("Average win / loss return", (
+    econ_cols2[0].metric(ui("Break-even win rate"), f'{performance["break_even_win_rate"]:.1f}%' if performance["break_even_win_rate"] is not None else "—")
+    econ_cols2[1].metric(ui("Payout data coverage"), f'{performance["payout_coverage_pct"]:.1f}%' if performance["payout_coverage_pct"] is not None else "—")
+    econ_cols2[2].metric(ui("Average win / loss return"), (
         f'{performance["average_win_return_pct"]:.1f}% / {performance["average_loss_return_pct"]:.1f}%'
         if performance["average_win_return_pct"] is not None and performance["average_loss_return_pct"] is not None else "—"
     ))
-    st.caption("Break-even uses stake-weighted observed payout quotes. Payout coverage shows the share of closed trades with a recorded payout.")
+    st.caption(ui("Break-even uses stake-weighted observed payout quotes. Payout coverage shows the share of closed trades with a recorded payout."))
     audit = performance["settlement_audit"]
-    st.markdown("**Stake sizing & settlement integrity audit**")
+    st.markdown(ui("**Stake sizing & settlement integrity audit**"))
     audit_cols = st.columns(4)
-    audit_cols[0].metric("Average winning stake", f'USD {performance["average_win_stake"]:.2f}' if performance["average_win_stake"] is not None else "—")
-    audit_cols[1].metric("Average losing stake", f'USD {performance["average_loss_stake"]:.2f}' if performance["average_loss_stake"] is not None else "—")
-    audit_cols[2].metric("Loss / win stake ratio", f'{performance["loss_to_win_stake_ratio"]:.2f}x' if performance["loss_to_win_stake_ratio"] is not None else "—")
-    audit_cols[3].metric("Settlement checks", f'{audit["consistent"]}/{audit["checked"]} consistent')
+    audit_cols[0].metric(ui("Average winning stake"), f'USD {performance["average_win_stake"]:.2f}' if performance["average_win_stake"] is not None else "—")
+    audit_cols[1].metric(ui("Average losing stake"), f'USD {performance["average_loss_stake"]:.2f}' if performance["average_loss_stake"] is not None else "—")
+    audit_cols[2].metric(ui("Loss / win stake ratio"), f'{performance["loss_to_win_stake_ratio"]:.2f}x' if performance["loss_to_win_stake_ratio"] is not None else "—")
+    audit_cols[3].metric(ui("Settlement checks"), f'{audit["consistent"]}/{audit["checked"]} consistent')
     if performance["average_win_risk_percent"] is not None and performance["average_loss_risk_percent"] is not None:
         st.caption(f'Average entry risk — wins: {performance["average_win_risk_percent"]:.2f}% • losses: {performance["average_loss_risk_percent"]:.2f}% • unavailable audit rows: {audit["unavailable"]}.')
     else:
@@ -324,24 +391,24 @@ else:
         st.error(f'P/L settlement audit found {audit["mismatch_count"]} inconsistent closed trade(s). Review the journal before interpreting performance.')
         st.dataframe(audit["mismatches"], use_container_width=True, hide_index=True)
     elif audit["checked"]:
-        st.success("Recorded P/L matches the simulator settlement rules for all auditable closed trades.")
+        st.success(ui("Recorded P/L matches the simulator settlement rules for all auditable closed trades."))
     st.warning(performance["reliability"])
     calibration = performance["confidence_calibration"]
-    st.markdown("**Confidence index validation by entry-time band**")
+    st.markdown(ui("**Confidence index validation by entry-time band**"))
     st.caption(f'{calibration["scored_closed_decisions"]} closed decisions carry a saved entry-time index; {calibration["unscored_closed_decisions"]} older/unscored decisions are excluded. A band needs about {calibration["minimum_recommended_sample_per_band"]} decisions before drawing useful conclusions.')
     st.dataframe(calibration["rows"], use_container_width=True, hide_index=True)
     st.caption(calibration["note"])
     quality = analyze_signal_quality(st.session_state.paper_account["trades"])
-    st.markdown("**Signal Quality Intelligence • outcome-linked diagnostics**")
+    st.markdown(ui("**Signal Quality Intelligence • outcome-linked diagnostics**"))
     st.caption(f'{quality["closed_decisions"]} closed WIN/LOSS decisions analyzed. Ties, open positions and incomplete records are excluded. Segments below 30 decisions are exploratory only.')
     if quality["segments"]:
         st.dataframe(quality["segments"], use_container_width=True, hide_index=True)
     else:
-        st.info("Segment analysis will populate as paper trades close with saved entry-time context.")
-    st.markdown("**Indicator contribution analysis (descriptive, not causal)**")
+        st.info(ui("Segment analysis will populate as paper trades close with saved entry-time context."))
+    st.markdown(ui("**Indicator contribution analysis (descriptive, not causal)**"))
     st.dataframe(quality["indicator_contributions"], use_container_width=True, hide_index=True)
     temporal = quality["chronological_validation"]
-    st.markdown("**Chronological stability check**")
+    st.markdown(ui("**Chronological stability check**"))
     if temporal["available"]:
         st.dataframe(temporal["windows"], use_container_width=True, hide_index=True)
         st.caption(temporal["method"] + " " + temporal["note"])
@@ -349,7 +416,7 @@ else:
         st.info(temporal["reason"])
     st.caption(quality["limitations"])
     if performance["by_symbol"]:
-        st.markdown("**Performance by OTC pair**")
+        st.markdown(ui("**Performance by OTC pair**"))
         pair_rows = []
         for pair, data in performance["by_symbol"].items():
             pair_ci = data["win_rate_ci95"]
@@ -374,7 +441,7 @@ priority_selected = st.session_state.get("v2_scan_selection", [])
 priority_symbols = list(dict.fromkeys(priority_labels[label] for label in priority_selected if label in priority_labels))
 if priority_symbols:
     priority_view = rank_selected_pairs(priority_symbols, st.session_state.paper_account.get("trades", []))
-    st.markdown("**Smart Pair Priority • AUTO scan order**")
+    st.markdown(ui("**Smart Pair Priority • AUTO scan order**"))
     st.caption(
         f'{priority_view["ranked_count"]} pair(s) evidence-ranked from at least '
         f'{priority_view["min_decisions"]} closed WIN/LOSS trades with payout coverage; '
@@ -393,10 +460,10 @@ if priority_symbols:
     } for row in priority_view["rows"]], use_container_width=True, hide_index=True)
 
 pc1, pc2, pc3, pc4 = st.columns(4)
-pc1.metric("Virtual balance", f'${paper_status["balance"]:.2f}')
-pc2.metric("Closed trades", paper_status["closed"])
-pc3.metric("Wins / losses", f'{paper_status["wins"]} / {paper_status["losses"]}')
-pc4.metric("Simulated win rate", "—" if paper_status["win_rate"] is None else f'{paper_status["win_rate"]:.1f}%')
+pc1.metric(ui("Virtual balance"), f'${paper_status["balance"]:.2f}')
+pc2.metric(ui("Closed trades"), paper_status["closed"])
+pc3.metric(ui("Wins / losses"), f'{paper_status["wins"]} / {paper_status["losses"]}')
+pc4.metric(ui("Simulated win rate"), "—" if paper_status["win_rate"] is None else f'{paper_status["win_rate"]:.1f}%')
 st.caption(
     f'Adaptive risk now: {paper_status["risk_percent"]:.2f}% per trade • '
     f'Open: {paper_status["open"]}/3 • Daily virtual drawdown: {paper_status["daily_loss_pct"]:.2f}% • '
@@ -407,21 +474,21 @@ st.info(
     "and 0.25%-1.00% adaptive stake sizing. No martingale. Trades are blocked when OTCFeed does not provide a valid instrument-specific payout."
 )
 paper_col1, paper_col2, paper_col3 = st.columns(3)
-if paper_col1.button("Start automatic paper trading", disabled=not bool(otcfeed_key and catalogue and st.session_state.get("v2_scan_selection"))):
+if paper_col1.button(ui("Start automatic paper trading"), disabled=not bool(otcfeed_key and catalogue and st.session_state.get("v2_scan_selection"))):
     st.session_state.paper_auto_enabled = True
     st.session_state.paper_last_error = ""
     st.rerun()
-if paper_col2.button("Stop automation"):
+if paper_col2.button(ui("Stop automation")):
     st.session_state.paper_auto_enabled = False
     st.rerun()
-if paper_col3.button("Reset virtual account"):
+if paper_col3.button(ui("Reset virtual account")):
     reset_virtual_account_state(st.session_state, new_paper_account(1000.0))
     st.rerun()
 
 if st.session_state.paper_auto_enabled:
-    st.success("Automation enabled for this active browser session. The next scan runs now and repeats every minute.")
+    st.success(ui("Automation enabled for this active browser session. The next scan runs now and repeats every minute."))
 else:
-    st.caption("Automation is stopped. Start it to begin simulated trading.")
+    st.caption(ui("Automation is stopped. Start it to begin simulated trading."))
 if st.session_state.paper_recovery_symbol:
     recovery = st.session_state.paper_recovery_progress or {}
     available = recovery.get("available", 0)
@@ -456,7 +523,7 @@ def _paper_automation_cycle():
     current_risk = account_summary(account)
     if current_risk["paused"]:
         st.session_state.paper_auto_enabled = False
-        st.error("Safety pause: " + current_risk["pause_reason"])
+        st.error(ui("Safety pause: ") + current_risk["pause_reason"])
         return
     if not has_auto_request_reserve(st.session_state.paper_api_calls):
         st.session_state.paper_auto_enabled = False
@@ -470,7 +537,7 @@ def _paper_automation_cycle():
     available_symbols = list(dict.fromkeys(labels[label] for label in selected if label in labels))
     if not available_symbols:
         st.session_state.paper_auto_enabled = False
-        st.warning("Choose at least one OTC instrument in the V2 scanner to enable automation.")
+        st.warning(ui("Choose at least one OTC instrument in the V2 scanner to enable automation."))
         return
     # Rank locally from closed paper history, then rotate through the ordered list.
     # This adds zero provider requests and preserves one-pair-per-cycle economics.
@@ -483,7 +550,7 @@ def _paper_automation_cycle():
     try:
         # AUTO is permanently pinned to the strict Standard profile; UI/session state cannot relax it.
         mode_value = AUTO_ENTRY_MODE
-        with st.spinner("Paper trading: scanning completed OTC candles..."):
+        with st.spinner(ui("Paper trading: scanning completed OTC candles...")):
             result = scan_otc_symbols(
                 otcfeed_key, symbols, entry_mode=mode_value, secondary_api_key=otcfeed_key_2,
                 payout_by_symbol={item["symbol"]: {"value": item.get("payout"), "observed_at": item.get("payout_observed_at")} for item in catalogue},
@@ -567,7 +634,7 @@ def _paper_automation_cycle():
     except Exception as exc:
         st.session_state.paper_auto_enabled = False
         st.session_state.paper_last_error = str(exc)
-        st.error("Automation stopped after a data/provider error: " + str(exc))
+        st.error(ui("Automation stopped after a data/provider error: ") + str(exc))
 
 _paper_automation_cycle()
 
@@ -578,7 +645,7 @@ if st.session_state.paper_account["trades"]:
     paper_writer = csv.DictWriter(paper_csv, fieldnames=paper_fields)
     paper_writer.writeheader()
     paper_writer.writerows([{key: trade.get(key) for key in paper_fields} for trade in st.session_state.paper_account["trades"]])
-    st.download_button("Download paper-trading journal (CSV)", paper_csv.getvalue().encode("utf-8-sig"),
+    st.download_button(ui("Download paper-trading journal (CSV)"), paper_csv.getvalue().encode("utf-8-sig"),
                        "paper_trading_journal.csv", "text/csv")
 
 st.info(
@@ -587,14 +654,14 @@ st.info(
     "The isolated Relaxed TEST profile retains its separate legacy rules and is not used by AUTO. Demo / virtual mode only."
 )
 
-if st.button("Analyze selected Pocket Option OTC asset", type="primary", disabled=not bool(symbol)):
+if st.button(ui("Analyze selected Pocket Option OTC asset"), type="primary", disabled=not bool(symbol)):
     try:
-        with st.spinner("Fetching OTC candles and validating data..."):
+        with st.spinner(ui("Fetching OTC candles and validating data...")):
             result = analyze_otcfeed_mode(otcfeed_key, symbol, entry_mode=AUTO_ENTRY_MODE, secondary_api_key=otcfeed_key_2)
         # AI reviews are useful only after the deterministic engine emits a
         # quality-filtered CALL/PUT. Skip all paid/limited AI calls on NO TRADE.
         if result["decision"] in {"CALL", "PUT"}:
-            with st.spinner("Requesting optional Gemini and Groq reviews..."):
+            with st.spinner(ui("Requesting optional Gemini and Groq reviews...")):
                 result["ai_review"] = review_signal_with_models(
                     result,
                     gemini_key=gemini_key,
@@ -631,7 +698,7 @@ if st.button("Analyze selected Pocket Option OTC asset", type="primary", disable
 if model_language_changed and st.session_state.pocket_history:
     latest_result = st.session_state.pocket_history[0]["result"]
     if latest_result.get("decision") in {"CALL", "PUT"}:
-        with st.spinner("Updating the latest AI review in the selected language..."):
+        with st.spinner(ui("Updating the latest AI review in the selected language...")):
             latest_result["ai_review"] = review_signal_with_models(
                 latest_result,
                 gemini_key=gemini_key,
@@ -649,19 +716,19 @@ st.subheader(ui("Signal journal • manual outcome verification", "سجل الإ
 journal = st.session_state.signal_journal
 metrics = summarize(journal)
 m1, m2, m3, m4 = st.columns(4)
-m1.metric("Recorded signals", metrics["total"])
-m2.metric("Wins / losses", str(metrics["wins"]) + " / " + str(metrics["losses"]))
-m3.metric("Pending", metrics["pending"])
-m4.metric("Verified win rate", "Not enough results" if metrics["win_rate"] is None else str(round(metrics["win_rate"], 1)) + "%")
-st.caption("Win rate uses only manually confirmed WIN/LOSS results; ties, pending and unverified results are excluded.")
+m1.metric(ui("Recorded signals"), metrics["total"])
+m2.metric(ui("Wins / losses"), str(metrics["wins"]) + " / " + str(metrics["losses"]))
+m3.metric(ui("Pending"), metrics["pending"])
+m4.metric(ui("Verified win rate"), "Not enough results" if metrics["win_rate"] is None else str(round(metrics["win_rate"], 1)) + "%")
+st.caption(ui("Win rate uses only manually confirmed WIN/LOSS results; ties, pending and unverified results are excluded."))
 if journal:
     journal_options = {item["symbol"] + " | " + item["decision"] + " | " + item["recorded_at"][:19] + " | " + item["id"][:8]: item["id"] for item in journal}
-    chosen_label = st.selectbox("Select a signal to record its Demo outcome", list(journal_options.keys()))
+    chosen_label = st.selectbox(ui("Select a signal to record its Demo outcome"), list(journal_options.keys()))
     chosen_id = journal_options[chosen_label]
     chosen = next(item for item in journal if item["id"] == chosen_id)
     outcomes = ["PENDING", "WIN", "LOSS", "TIE", "UNVERIFIED"]
-    outcome = st.selectbox("Manually verified outcome", outcomes, index=outcomes.index(chosen["outcome"]), key="journal_outcome_choice")
-    if st.button("Save verified outcome"):
+    outcome = st.selectbox(ui("Manually verified outcome"), outcomes, index=outcomes.index(chosen["outcome"]), key="journal_outcome_choice")
+    if st.button(ui("Save verified outcome")):
         st.session_state.signal_journal = [set_outcome(item, outcome) if item["id"] == chosen_id else item for item in journal]
         st.rerun()
     st.dataframe([{key: item[key] for key in ("recorded_at", "symbol", "decision", "price", "outcome", "outcome_recorded_at")} for item in journal], use_container_width=True, hide_index=True)
@@ -670,8 +737,8 @@ if journal:
     writer = csv.DictWriter(output, fieldnames=fields)
     writer.writeheader()
     writer.writerows(journal)
-    st.download_button("Download signal journal (CSV)", data=output.getvalue().encode("utf-8-sig"), file_name="ai_trading_commander_signal_journal.csv", mime="text/csv")
-    st.caption("Journal is session-only at this stage. Download the CSV to preserve your records.")
+    st.download_button(ui("Download signal journal (CSV)"), data=output.getvalue().encode("utf-8-sig"), file_name="ai_trading_commander_signal_journal.csv", mime="text/csv")
+    st.caption(ui("Journal is session-only at this stage. Download the CSV to preserve your records."))
 else:
     st.info(ui("No CALL/PUT signals recorded yet. NO TRADE decisions are not counted as signals.", "لم يتم تسجيل إشارات CALL أو PUT بعد. قرارات NO TRADE لا تُحتسب كإشارات."))
 
@@ -681,7 +748,7 @@ if st.session_state.pocket_history:
     st.divider()
     st.subheader(ui("Latest technical signal", "أحدث إشارة فنية"))
     if result.get("entry_mode") == "relaxed_test":
-        st.warning("RELAXED ENTRY • TEST PROFILE")
+        st.warning(ui("RELAXED ENTRY • TEST PROFILE"))
     else:
         st.caption(ui("Entry profile: Standard", "نمط الدخول: القياسي"))
     st.title(result["decision"])
@@ -699,11 +766,11 @@ if st.session_state.pocket_history:
     if diagnostics:
         with st.expander(ui("Why this decision? — signal diagnostics", "لماذا صدر هذا القرار؟ — تشخيص الإشارة"), expanded=result["decision"] == "NO TRADE"):
             if diagnostics.get("rules_version") == "weighted-majority-v2":
-                st.caption("Weighted Standard v2 Balanced • small counter-moves reduce support instead of automatically vetoing a direction. Evidence scores are not win probabilities.")
+                st.caption(ui("Weighted Standard v2 Balanced • small counter-moves reduce support instead of automatically vetoing a direction. Evidence scores are not win probabilities."))
                 score_cols = st.columns(3)
-                score_cols[0].metric("CALL score", f'{diagnostics["call_score"]:.2f}/6')
-                score_cols[1].metric("PUT score", f'{diagnostics["put_score"]:.2f}/6')
-                score_cols[2].metric("Score margin", f'{diagnostics["score_margin"]:.2f}')
+                score_cols[0].metric(ui("CALL score"), f'{diagnostics["call_score"]:.2f}/6')
+                score_cols[1].metric(ui("PUT score"), f'{diagnostics["put_score"]:.2f}/6')
+                score_cols[2].metric(ui("Score margin"), f'{diagnostics["score_margin"]:.2f}')
                 st.caption(
                     f'Volatility adjustment: -{diagnostics["volatility_penalty"]:.2f} points • '
                     f'CALL directional inputs: {diagnostics["call_votes"]} • '
@@ -714,7 +781,7 @@ if st.session_state.pocket_history:
                 st.write(ui("**PUT evidence**", "**أدلة PUT**"))
                 st.json(diagnostics.get("put_components", {}))
                 if diagnostics.get("failed_conditions"):
-                    st.info("Why no trade: " + " ".join(diagnostics["failed_conditions"]))
+                    st.info(ui("Why no trade: ") + " ".join(diagnostics["failed_conditions"]))
             else:
                 # Compatibility path for the isolated legacy Relaxed TEST profile.
                 st.write("**CALL setup:** " + ("All technical conditions passed." if diagnostics.get("call_conditions_met") else "Not all conditions passed."))
@@ -748,7 +815,7 @@ if st.session_state.pocket_history:
             elif outcome.get("status") == "skipped":
                 st.info(outcome.get("message", "Review skipped by the application."))
             else:
-                st.caption("No API key configured; this reviewer was skipped.")
+                st.caption(ui("No API key configured; this reviewer was skipped."))
     st.caption(review.get("note", "AI reviews are optional."))
 
     with st.expander(ui("Technical indicators and data quality", "المؤشرات الفنية وجودة البيانات")):
