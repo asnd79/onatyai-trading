@@ -400,3 +400,30 @@ def test_confirmed_primary_quota_does_not_retry_primary_when_secondary_fails(mon
             primary_quota_exhausted=True,
         )
     assert calls == ["secondary"]
+
+
+def test_balanced_standard_keeps_call_when_counter_momentum_is_small():
+    result = _evaluate(_SignalSnapshot(), {
+        "sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": -0.02,
+        "rsi_14": 55, "change_1m_pct": -0.01, "range_14_pct": 0.3,
+    })
+    assert result["decision"] == "CALL"
+    assert result["diagnostics"]["signal_policy"] == "balanced-small-counter-move-v1"
+    assert result["diagnostics"]["call_components"]["momentum_5m"] == 0.5
+    assert result["diagnostics"]["call_components"]["movement_1m"] == 0.25
+
+
+def test_balanced_standard_keeps_put_when_counter_momentum_is_small():
+    result = _evaluate(_SignalSnapshot(), {
+        "sma_5": 1.099, "sma_20": 1.100, "change_5m_pct": 0.02,
+        "rsi_14": 45, "change_1m_pct": 0.01, "range_14_pct": 0.3,
+    })
+    assert result["decision"] == "PUT"
+
+
+def test_balanced_standard_does_not_override_strong_conflicting_momentum():
+    result = _evaluate(_SignalSnapshot(), {
+        "sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": -0.08,
+        "rsi_14": 55, "change_1m_pct": -0.03, "range_14_pct": 0.3,
+    })
+    assert result["decision"] == "NO TRADE"
