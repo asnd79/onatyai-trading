@@ -376,3 +376,18 @@ def test_get_json_preserves_documented_http_429_code(monkeypatch, provider_code,
     monkeypatch.setattr(feed, "urlopen", raise_rate_limit)
     with pytest.raises(FreeFeedError, match=expected_marker):
         feed._get_json("/v1/candles", "test-key", {"symbol": "po.EURUSD_otc"})
+
+
+def test_snapshot_requests_larger_history_buffer_to_survive_recent_gaps(monkeypatch):
+    calls = []
+    candles = _candles()
+    def fake_get_json(path, api_key="", params=None):
+        calls.append((path, api_key, params))
+        return {"ok": True, "candles": candles}
+    monkeypatch.setattr(feed, "_get_json", fake_get_json)
+    _, features = feed.build_otcfeed_snapshot("test-key", "po.EURUSD_otc")
+    assert features["completed_bars"] == 40
+    assert calls == [(
+        "/v1/candles", "test-key",
+        {"symbol": "po.EURUSD_otc", "tf": "1m", "limit": 200},
+    )]
