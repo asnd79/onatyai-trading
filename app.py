@@ -58,7 +58,7 @@ with st.sidebar:
     st.header("Pocket Option OTC")
     model_language_label = st.selectbox(
         "AI model response language",
-        options=["العربية", "English"],
+        options=["English", "العربية"],
         index=0,
         key="ai_model_response_language",
     )
