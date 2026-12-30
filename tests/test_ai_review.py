@@ -104,3 +104,8 @@ def test_two_model_disagreement_is_not_consensus(monkeypatch):
 )
 def test_prompt_uses_selected_response_language(language, expected):
     assert expected in review._prompt(SAMPLE, language)
+
+
+
+def test_prompt_defaults_to_english():
+    assert "Write summary and risk_flags in English." in review._prompt(SAMPLE)
