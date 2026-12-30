@@ -28,11 +28,11 @@ from trading_commander.request_budget import PAPER_DAILY_REQUEST_BUDGET, has_aut
 from trading_commander.paper_session import reset_virtual_account_state
 
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
-st.title("AI Trading Commander")
-st.caption("Pocket Option OTC only • OTCFeed market data • Gemini + Groq review • fully automatic virtual paper trading only")
+st.title(ui("AI Trading Commander", "قائد التداول بالذكاء الاصطناعي"))
+st.caption(ui("Pocket Option OTC only • OTCFeed market data • Gemini + Groq review • fully automatic virtual paper trading only", "تداول Pocket Option OTC فقط • بيانات السوق من OTCFeed • مراجعة Gemini وGroq • تداول افتراضي آلي بالكامل فقط"))
 st.warning(
-    "Research simulation only. Paper Trading uses virtual funds; no Pocket Option login or real orders. "
-    "Results use OTCFeed candles and are not a verified broker win rate."
+    ui("Research simulation only. Paper Trading uses virtual funds; no Pocket Option login or real orders. ", "محاكاة بحثية فقط. يستخدم التداول الورقي أموالاً افتراضية؛ لا يوجد تسجيل دخول إلى Pocket Option أو تنفيذ أوامر حقيقية. ")
+    ui("Results use OTCFeed candles and are not a verified broker win rate.", "تعتمد النتائج على شموع OTCFeed ولا تمثل نسبة نجاح موثقة لدى الوسيط.")
 )
 
 
@@ -55,14 +55,20 @@ def load_otc_catalogue():
 
 
 with st.sidebar:
-    st.header("Pocket Option OTC")
+    st.header(ui("Pocket Option OTC", "أدوات Pocket Option OTC"))
     model_language_label = st.selectbox(
-        "AI model response language",
+        ui("AI model response language", "لغة واجهة النموذج"),
         options=["English", "العربية"],
         index=0,
         key="ai_model_response_language",
     )
     model_language = "ar" if model_language_label == "العربية" else "en"
+    is_arabic = model_language == "ar"
+
+
+def ui(en: str, ar: str) -> str:
+    """Return the visible interface text in the currently selected language."""
+    return ar if is_arabic else en
     previous_model_language = st.session_state.get("_last_ai_model_language")
     model_language_changed = (
         previous_model_language is not None
@@ -76,15 +82,15 @@ with st.sidebar:
     gemini_model = secret("GEMINI_MODEL") or "gemini-3.5-flash-lite"
     groq_model = secret("GROQ_MODEL") or "openai/gpt-oss-20b"
 
-    st.caption("Data source: OTCFeed Pocket Option OTC")
-    st.caption("Analysis timeframe: completed 1-minute candles")
+    st.caption(ui("Data source: OTCFeed Pocket Option OTC", "مصدر البيانات: OTCFeed Pocket Option OTC"))
+    st.caption(ui("Analysis timeframe: completed 1-minute candles", "الإطار الزمني للتحليل: شموع مكتملة لمدة دقيقة واحدة"))
     st.caption("Primary key first • secondary key failover only on explicit quota responses • provider-wide limits may still apply")
     st.caption("Paper trading: automatic virtual only • Broker orders: disabled")
     st.divider()
-    st.subheader("AI reviewers")
+    st.subheader(ui("AI reviewers", "مراجعو الذكاء الاصطناعي"))
     st.write(f"Gemini: {'Connected key found' if gemini_key else 'Not configured'}")
     st.write(f"Groq: {'Connected key found' if groq_key else 'Not configured'}")
-    st.caption("AI reviews are optional commentary and cannot override the technical engine.")
+    st.caption(ui("AI reviews are optional commentary and cannot override the technical engine.", "مراجعات الذكاء الاصطناعي اختيارية ولا يمكنها تغيير قرار المحرك الفني."))
 
 catalogue = []
 symbol = None
@@ -122,7 +128,7 @@ else:
     except Exception as exc:
         st.error(f"Could not load Pocket Option OTC instruments: {exc}")
 
-st.subheader("Secondary OTCFeed key diagnostic")
+st.subheader(ui("Secondary OTCFeed key diagnostic", "فحص مفتاح OTCFeed الاحتياطي"))
 st.caption(
     "The secondary key is used automatically for market data only after the primary key returns HTTP 429. "
     "This button separately checks the secondary key with one read-only request."
@@ -155,7 +161,7 @@ if otcfeed_key_2:
 else:
     st.info("Secondary key not detected. Add OTCFEED_API_KEY_2 in Streamlit Secrets to enable the one-request test.")
 
-st.subheader("Market analysis")
+st.subheader(ui("Market analysis", "تحليل السوق"))
 st.write(
     "The system requests completed one-minute OTC candles, validates their timestamps, continuity and OHLC values, "
     "then calculates the deterministic technical signal. Gemini and Groq review the same verified snapshot only "
@@ -199,7 +205,7 @@ if "paper_last_cycle_minute" not in st.session_state:
 # V2 scanner is deliberately user-triggered: the OTCFeed free plan has strict
 # daily pair/request limits and does not provide a continuous live stream.
 st.divider()
-st.subheader("V2 • OTC market scanner")
+st.subheader(ui("V2 • OTC market scanner", "الإصدار الثاني • ماسح سوق OTC"))
 st.caption(
     "Manual scanner: up to 5 selected Pocket Option OTC pairs per run. "
     "Automatic virtual trading is a separate opt-in module below."
@@ -270,7 +276,7 @@ else:
 st.info("AUTO safety policy: Standard entry rules only. Experimental Relaxed Entry is not eligible for automated paper entries until independently validated on out-of-sample OTC data.")
 
 st.divider()
-st.subheader("Automated Paper Trading • OTC only")
+st.subheader(ui("Automated Paper Trading • OTC only", "التداول الورقي الآلي • OTC فقط"))
 st.caption(
     f"Automatic virtual entries and settlement while this browser session remains active. "
     f"The app-level safety budget is {PAPER_DAILY_REQUEST_BUDGET} provider requests per UTC day; "
@@ -278,7 +284,7 @@ st.caption(
 )
 paper_status = account_summary(st.session_state.paper_account)
 performance = performance_summary(st.session_state.paper_account["trades"])
-st.markdown("**Statistical performance validation (closed virtual trades only)**")
+st.markdown(ui("**Statistical performance validation (closed virtual trades only)**", "**التحقق الإحصائي من الأداء (الصفقات الافتراضية المغلقة فقط)**"))
 if performance["win_rate"] is None:
     st.info("لا توجد صفقات افتراضية مغلقة بنتائج متحققة بعد؛ لا يمكن حساب نسبة نجاح.")
 else:
@@ -640,7 +646,7 @@ if model_language_changed and st.session_state.pocket_history:
 
 # Outcomes are manually verified by the user against Pocket Option Demo.
 st.divider()
-st.subheader("Signal journal • manual outcome verification")
+st.subheader(ui("Signal journal • manual outcome verification", "سجل الإشارات • التحقق اليدوي من النتائج"))
 journal = st.session_state.signal_journal
 metrics = summarize(journal)
 m1, m2, m3, m4 = st.columns(4)
@@ -668,17 +674,17 @@ if journal:
     st.download_button("Download signal journal (CSV)", data=output.getvalue().encode("utf-8-sig"), file_name="ai_trading_commander_signal_journal.csv", mime="text/csv")
     st.caption("Journal is session-only at this stage. Download the CSV to preserve your records.")
 else:
-    st.info("No CALL/PUT signals recorded yet. NO TRADE decisions are not counted as signals.")
+    st.info(ui("No CALL/PUT signals recorded yet. NO TRADE decisions are not counted as signals.", "لم يتم تسجيل إشارات CALL أو PUT بعد. قرارات NO TRADE لا تُحتسب كإشارات."))
 
 if st.session_state.pocket_history:
     item = st.session_state.pocket_history[0]
     result = item["result"]
     st.divider()
-    st.subheader("Latest technical signal")
+    st.subheader(ui("Latest technical signal", "أحدث إشارة فنية"))
     if result.get("entry_mode") == "relaxed_test":
         st.warning("RELAXED ENTRY • TEST PROFILE")
     else:
-        st.caption("Entry profile: Standard")
+        st.caption(ui("Entry profile: Standard", "نمط الدخول: القياسي"))
     st.title(result["decision"])
     st.write(result["reason"])
     st.caption(
@@ -688,11 +694,11 @@ if st.session_state.pocket_history:
     )
     payout = result["features"].get("payout")
     if payout is not None:
-        st.metric("Current payout", f"{payout}%")
+        st.metric(ui("Current payout", "نسبة العائد الحالية"), f"{payout}%")
 
     diagnostics = result.get("diagnostics")
     if diagnostics:
-        with st.expander("Why this decision? — signal diagnostics", expanded=result["decision"] == "NO TRADE"):
+        with st.expander(ui("Why this decision? — signal diagnostics", "لماذا صدر هذا القرار؟ — تشخيص الإشارة"), expanded=result["decision"] == "NO TRADE"):
             if diagnostics.get("rules_version") == "weighted-majority-v2":
                 st.caption("Weighted Standard v2 Balanced • small counter-moves reduce support instead of automatically vetoing a direction. Evidence scores are not win probabilities.")
                 score_cols = st.columns(3)
@@ -704,9 +710,9 @@ if st.session_state.pocket_history:
                     f'CALL directional inputs: {diagnostics["call_votes"]} • '
                     f'PUT directional inputs: {diagnostics["put_votes"]}'
                 )
-                st.write("**CALL evidence**")
+                st.write(ui("**CALL evidence**", "**أدلة CALL**"))
                 st.json(diagnostics.get("call_components", {}))
-                st.write("**PUT evidence**")
+                st.write(ui("**PUT evidence**", "**أدلة PUT**"))
                 st.json(diagnostics.get("put_components", {}))
                 if diagnostics.get("failed_conditions"):
                     st.info("Why no trade: " + " ".join(diagnostics["failed_conditions"]))
@@ -727,15 +733,15 @@ if st.session_state.pocket_history:
                     )
 
     review = result.get("ai_review", {})
-    st.subheader("AI review")
-    st.metric("AI reviewers agreement", review.get("consensus", "not run").replace("_", " ").title())
+    st.subheader(ui("AI review", "مراجعة الذكاء الاصطناعي"))
+    st.metric(ui("AI reviewers agreement", "توافق مراجعي الذكاء الاصطناعي"), review.get("consensus", "not run").replace("_", " ").title())
     for provider, outcome in review.get("reviews", {}).items():
         with st.expander(f"{provider} — {outcome.get('status', 'unknown').replace('_', ' ').title()}"):
             if outcome.get("status") == "ok":
-                st.write(f"Assessment: **{outcome['verdict']}**")
+                st.write(f"{ui('Assessment', 'التقييم')}: **{outcome['verdict']}**")
                 st.write(outcome["summary"])
                 if outcome.get("risk_flags"):
-                    st.write("Risk flags:")
+                    st.write(ui("Risk flags:", "مؤشرات المخاطر:"))
                     for flag in outcome["risk_flags"]:
                         st.write(f"- {flag}")
             elif outcome.get("status") == "unavailable":
@@ -746,10 +752,10 @@ if st.session_state.pocket_history:
                 st.caption("No API key configured; this reviewer was skipped.")
     st.caption(review.get("note", "AI reviews are optional."))
 
-    with st.expander("Technical indicators and data quality"):
+    with st.expander(ui("Technical indicators and data quality", "المؤشرات الفنية وجودة البيانات")):
         st.json(result["features"])
 
-    st.subheader("Recent signal history")
+    st.subheader(ui("Recent signal history", "سجل الإشارات الأخيرة"))
     st.dataframe([
         {
             "UTC": row["time"],
@@ -763,7 +769,7 @@ if st.session_state.pocket_history:
     ], use_container_width=True, hide_index=True)
 
 st.divider()
-st.markdown("**System safeguards**")
+st.markdown(ui("**System safeguards**", "**ضوابط أمان النظام**"))
 st.write(
     "OTCFeed is an independent third-party data provider, not Pocket Option's official API. "
     "Its free plan allows up to five different Pocket Option pairs per day and 50 API requests per day; "
