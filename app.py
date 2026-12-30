@@ -27,6 +27,11 @@ from trading_commander.signal_confidence import signal_confidence_index
 from trading_commander.request_budget import PAPER_DAILY_REQUEST_BUDGET, has_auto_request_reserve
 from trading_commander.paper_session import reset_virtual_account_state
 
+
+def ui(en: str, ar: str) -> str:
+    """Translate visible labels using the current Streamlit language selection."""
+    return ar if st.session_state.get("ai_model_response_language", "English") == "العربية" else en
+
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
 st.title(ui("AI Trading Commander", "قائد التداول بالذكاء الاصطناعي"))
 st.caption(ui("Pocket Option OTC only • OTCFeed market data • Gemini + Groq review • fully automatic virtual paper trading only", "تداول Pocket Option OTC فقط • بيانات السوق من OTCFeed • مراجعة Gemini وGroq • تداول افتراضي آلي بالكامل فقط"))
@@ -63,12 +68,6 @@ with st.sidebar:
         key="ai_model_response_language",
     )
     model_language = "ar" if model_language_label == "العربية" else "en"
-    is_arabic = model_language == "ar"
-
-
-def ui(en: str, ar: str) -> str:
-    """Return the visible interface text in the currently selected language."""
-    return ar if is_arabic else en
     previous_model_language = st.session_state.get("_last_ai_model_language")
     model_language_changed = (
         previous_model_language is not None
