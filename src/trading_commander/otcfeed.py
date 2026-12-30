@@ -109,7 +109,7 @@ def build_otcfeed_snapshot(api_key: str, symbol: str, timeframe: str = "1m"):
     payload = _get_json(
         "/v1/candles",
         api_key,
-        {"symbol": symbol, "tf": timeframe, "limit": 100},
+        {"symbol": symbol, "tf": timeframe, "limit": 200},
     )
     rows = payload.get("candles")
     if not isinstance(rows, list):
