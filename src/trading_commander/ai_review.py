@@ -29,7 +29,7 @@ def _post_json(url: str, headers: dict, payload: dict) -> dict:
     return data
 
 
-def _prompt(result: dict, response_language: str = "ar") -> str:
+def _prompt(result: dict, response_language: str = "en") -> str:
     features = result.get("features", {})
     # Send only numerical indicators and the deterministic engine's conclusion.
     evidence = {
@@ -64,7 +64,7 @@ def _prompt(result: dict, response_language: str = "ar") -> str:
     )
 
 
-def review_with_gemini(result: dict, api_key: str, model: str = "gemini-3.5-flash-lite", response_language: str = "ar") -> dict:
+def review_with_gemini(result: dict, api_key: str, model: str = "gemini-3.5-flash-lite", response_language: str = "en") -> dict:
     if not api_key:
         return {"status": "not_configured"}
     payload = {
@@ -94,7 +94,7 @@ def review_with_groq(result: dict, api_key: str, model: str = "openai/gpt-oss-20
         "model": model,
         "messages": [
             {"role": "system", "content": "You are a cautious technical-analysis reviewer. Return valid JSON only."},
-            {"role": "user", "content": _prompt(result)},
+            {"role": "user", "content": _prompt(result, response_language)},
         ],
         "temperature": 0.1,
         "response_format": {"type": "json_object"},
@@ -135,7 +135,7 @@ def review_signal_with_models(
     result: dict, gemini_key: str = "", groq_key: str = "",
     gemini_model: str = "gemini-3.5-flash-lite",
     groq_model: str = "openai/gpt-oss-20b",
-    response_language: str = "ar",
+    response_language: str = "en",
 ) -> dict:
     reviews = {}
     for name, fn, key, model in (
