@@ -101,7 +101,8 @@ def _translate_table(rows):
 
 
 def show_dataframe(rows, **kwargs):
-    show_dataframe(_translate_table(rows), **kwargs)
+    """Render translated tabular data through Streamlit's dataframe component."""
+    st.dataframe(_translate_table(rows), **kwargs)
 
 st.set_page_config(page_title="AI Trading Commander • Pocket Option", page_icon="📈", layout="wide")
 st.title(ui("AI Trading Commander", "قائد التداول بالذكاء الاصطناعي"))
