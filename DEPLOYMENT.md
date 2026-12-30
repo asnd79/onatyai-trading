@@ -39,7 +39,7 @@ Never put credentials in source files, Git commits, issue comments, or chat mess
 - Select only catalogue-listed `po.*_otc` instruments.
 - Manual scanner: select up to five unique pairs and run one scan.
 - AUTO: explicitly start virtual paper trading. It scans one selected pair per minute in rotation while the current browser session remains active.
-- AUTO uses an internal cap of 15 provider requests per UTC day and requires at least two requests of headroom before starting a cycle. This reserve covers a primary request and a possible quota-only secondary-key attempt.
+- AUTO uses an internal cap of 40 provider requests per UTC day and requires at least two requests of headroom before starting a cycle. This reserve covers a primary request and a possible quota-only secondary-key attempt.
 - OTCFeed's own limits remain authoritative and may stop requests before the app-level cap is reached.
 - A secondary key is never used to retry generic authentication errors or unrelated plan restrictions.
 - A virtual entry requires a valid payout quote for that specific instrument. The app does not assume all pairs pay 92%.

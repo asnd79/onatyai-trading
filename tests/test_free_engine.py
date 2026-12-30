@@ -445,3 +445,41 @@ def test_standard_blocks_put_when_strong_five_minute_momentum_is_bullish():
     })
     assert result["decision"] == "NO TRADE"
     assert result["diagnostics"]["strong_direction_conflict"] is True
+
+
+
+# Regression coverage for the current Standard weighted-evidence contract.
+@pytest.mark.parametrize(
+    "features, expected",
+    [
+        # Strong opposing five-minute momentum must never be overridden by RSI
+        # or a favourable one-minute candle.
+        ({"sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": -0.031,
+          "rsi_14": 70, "change_1m_pct": 0.03, "range_14_pct": 0.2}, "NO TRADE"),
+        ({"sma_5": 1.099, "sma_20": 1.100, "change_5m_pct": 0.031,
+          "rsi_14": 30, "change_1m_pct": -0.03, "range_14_pct": 0.2}, "NO TRADE"),
+        # A small counter-move at the documented tolerance remains partial
+        # evidence, not a full directional veto.
+        ({"sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": -0.03,
+          "rsi_14": 55, "change_1m_pct": -0.02, "range_14_pct": 0.2}, "CALL"),
+        ({"sma_5": 1.099, "sma_20": 1.100, "change_5m_pct": 0.03,
+          "rsi_14": 45, "change_1m_pct": 0.02, "range_14_pct": 0.2}, "PUT"),
+        # Flat directional evidence must not be promoted into a trade.
+        ({"sma_5": 1.100, "sma_20": 1.100, "change_5m_pct": 0.0,
+          "rsi_14": 50, "change_1m_pct": 0.0, "range_14_pct": 0.2}, "NO TRADE"),
+    ],
+)
+def test_standard_signal_regression_matrix(features, expected):
+    result = _evaluate(_SignalSnapshot(), features, "standard")
+    assert result["decision"] == expected
+    assert result["diagnostics"]["rules_version"] == "weighted-majority-v2"
+
+
+def test_standard_signal_reports_direction_conflict_as_a_specific_reason():
+    result = _evaluate(_SignalSnapshot(), {
+        "sma_5": 1.101, "sma_20": 1.100, "change_5m_pct": -0.10,
+        "rsi_14": 72, "change_1m_pct": 0.04, "range_14_pct": 0.2,
+    })
+    assert result["decision"] == "NO TRADE"
+    assert result["diagnostics"]["strong_direction_conflict"] is True
+    assert "Strong trend/momentum conflict" in result["diagnostics"]["failed_conditions"][0]
