@@ -93,3 +93,14 @@ def test_two_model_disagreement_is_not_consensus(monkeypatch):
     monkeypatch.setattr(review, "review_with_groq", fake_groq)
     result = review.review_signal_with_models(SAMPLE, "g", "q")
     assert result["consensus"] == "mixed_or_insufficient"
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("ar", "Write summary and risk_flags in Arabic."),
+        ("en", "Write summary and risk_flags in English."),
+    ],
+)
+def test_prompt_uses_selected_response_language(language, expected):
+    assert expected in review._prompt(SAMPLE, language)
