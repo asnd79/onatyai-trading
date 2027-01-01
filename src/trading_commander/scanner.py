@@ -11,7 +11,7 @@ MAX_SCAN_SYMBOLS = 5
 
 def _quota_error(detail: str) -> bool:
     lowered = detail.lower()
-    return ("http 429" in lowered or "daily request or instrument limit reached" in lowered or "quota exceeded" in lowered or "quota exhausted" in lowered or "charts a day" in lowered or "today you opened" in lowered)
+    return ("daily_quota_exceeded" in lowered or "daily request quota exhausted" in lowered or "daily request or instrument limit reached" in lowered or "primary key quota exhausted" in lowered or "charts a day" in lowered or "today you opened" in lowered)
 
 
 def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
@@ -19,14 +19,16 @@ def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
     lowered = str(detail).lower()
     if "candle continuity failure" in lowered:
         return "DATA RECOVERY", "CANDLE_CONTINUITY_RECOVERY", True
+    if "rate_limited" in lowered or "per-minute rate limit" in lowered:
+        return "RATE LIMITED", "RATE_LIMITED", True
     if _quota_error(detail):
         return "QUOTA EXCEEDED", "QUOTA_EXHAUSTED", False
+    if "http 429" in lowered:
+        return "RATE LIMIT UNKNOWN", "UNCLASSIFIED_HTTP_429", False
     if "http 401" in lowered or "api key" in lowered or "authentication" in lowered:
         return "AUTH ERROR", "AUTHENTICATION_FAILED", False
     if ("http 403" in lowered or "plan does not include" in lowered or "not included in your plan" in lowered or "unavailable on this plan" in lowered or "plan_required" in lowered):
         return "PLAN RESTRICTION", "PLAN_RESTRICTED", False
-    if "candle continuity failure" in lowered:
-        return "DATA RECOVERY", "CANDLE_CONTINUITY_RECOVERY", True
     if any(token in lowered for token in ("timeout", "connection", "urlopen error", "http 5")):
         return "PROVIDER UNAVAILABLE", "PROVIDER_UNAVAILABLE", True
     if any(token in lowered for token in (
@@ -59,7 +61,7 @@ def scan_otc_symbols(
     payout_by_symbol: dict | None = None,
     primary_quota_exhausted: bool = False,
 ) -> dict:
-    """Scan at most five OTC symbols; secondary key is attempted once after primary HTTP 429."""
+    """Scan at most five OTC symbols; fail over only after explicit daily quota exhaustion."""
     if not api_key or not api_key.strip():
         raise ValueError("OTCFeed API key is missing.")
     unique_symbols = list(dict.fromkeys(str(x).strip() for x in symbols if str(x).strip()))
@@ -115,7 +117,7 @@ def scan_otc_symbols(
         "no_trade_reasons": [{"reason": reason, "count": count} for reason, count in no_trade.most_common()],
         "blocked_or_missing": sum(1 for row in results if row["decision"] not in {"CALL", "PUT", "NO TRADE"}),
         "issue_counts": dict(issues), "quota_blocked": issues.get("QUOTA EXCEEDED", 0) > 0,
-        "note": "Secondary key is attempted once only after primary HTTP 429; other errors never trigger failover. Research only.",
+        "note": "Secondary key is attempted only after an explicit daily_quota_exceeded response; per-minute rate limits are classified separately and unclassified HTTP 429 responses never trigger failover. Research only.",
     }
 
 
