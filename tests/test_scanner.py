@@ -156,6 +156,7 @@ def test_scanner_counts_only_primary_request_when_non_quota_403_occurs(monkeypat
         ("OTCFeed daily request or instrument limit reached (HTTP 429, daily_quota_exceeded)", "QUOTA EXCEEDED", "QUOTA_EXHAUSTED", False),
         ("OTCFeed per-minute rate limit reached (rate_limited, HTTP 429). Respect Retry-After.", "RATE LIMITED", "RATE_LIMITED", True),
         ("OTCFeed returned an unclassified HTTP 429 (provider code: unknown)", "RATE LIMIT UNKNOWN", "UNCLASSIFIED_HTTP_429", False),
+        ("OTCFeed returned quota exceeded without a daily quota code", "NO DATA", "UNKNOWN_PROVIDER_ERROR", False),
         ("Primary key quota exhausted; secondary key attempt failed: timeout", "QUOTA EXCEEDED", "QUOTA_EXHAUSTED", False),
         ("OTCFeed rejected the API key (HTTP 401)", "AUTH ERROR", "AUTHENTICATION_FAILED", False),
         ("OTCFeed denied request (HTTP 403). Endpoint unavailable on this plan.", "PLAN RESTRICTION", "PLAN_RESTRICTED", False),
