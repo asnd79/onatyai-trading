@@ -21,10 +21,10 @@ def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
         return "DATA RECOVERY", "CANDLE_CONTINUITY_RECOVERY", True
     if "rate_limited" in lowered or "per-minute rate limit" in lowered:
         return "RATE LIMITED", "RATE_LIMITED", True
-    if "http 429" in lowered:
-        return "RATE LIMIT UNKNOWN", "UNCLASSIFIED_HTTP_429", False
     if _quota_error(detail):
         return "QUOTA EXCEEDED", "QUOTA_EXHAUSTED", False
+    if "http 429" in lowered:
+        return "RATE LIMIT UNKNOWN", "UNCLASSIFIED_HTTP_429", False
     if "http 401" in lowered or "api key" in lowered or "authentication" in lowered:
         return "AUTH ERROR", "AUTHENTICATION_FAILED", False
     if ("http 403" in lowered or "plan does not include" in lowered or "not included in your plan" in lowered or "unavailable on this plan" in lowered or "plan_required" in lowered):
