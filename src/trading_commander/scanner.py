@@ -11,7 +11,7 @@ MAX_SCAN_SYMBOLS = 5
 
 def _quota_error(detail: str) -> bool:
     lowered = detail.lower()
-    return ("http 429" in lowered or "daily request or instrument limit reached" in lowered or "quota exceeded" in lowered or "quota exhausted" in lowered or "charts a day" in lowered or "today you opened" in lowered)
+    return ("daily_quota_exceeded" in lowered or "daily request quota exhausted" in lowered or "daily request or instrument limit reached" in lowered or "quota exceeded" in lowered or "quota exhausted" in lowered or "charts a day" in lowered or "today you opened" in lowered)
 
 
 def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
@@ -19,6 +19,10 @@ def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
     lowered = str(detail).lower()
     if "candle continuity failure" in lowered:
         return "DATA RECOVERY", "CANDLE_CONTINUITY_RECOVERY", True
+    if "rate_limited" in lowered or "per-minute rate limit" in lowered:
+        return "RATE LIMITED", "RATE_LIMITED", True
+    if "http 429" in lowered:
+        return "RATE LIMIT UNKNOWN", "UNCLASSIFIED_HTTP_429", False
     if _quota_error(detail):
         return "QUOTA EXCEEDED", "QUOTA_EXHAUSTED", False
     if "http 401" in lowered or "api key" in lowered or "authentication" in lowered:
@@ -115,7 +119,7 @@ def scan_otc_symbols(
         "no_trade_reasons": [{"reason": reason, "count": count} for reason, count in no_trade.most_common()],
         "blocked_or_missing": sum(1 for row in results if row["decision"] not in {"CALL", "PUT", "NO TRADE"}),
         "issue_counts": dict(issues), "quota_blocked": issues.get("QUOTA EXCEEDED", 0) > 0,
-        "note": "Secondary key is attempted once only after primary HTTP 429; other errors never trigger failover. Research only.",
+        "note": "Secondary key is attempted only after an explicit daily_quota_exceeded response; per-minute rate limits are classified separately and unclassified HTTP 429 responses never trigger failover. Research only.",
     }
 
 
