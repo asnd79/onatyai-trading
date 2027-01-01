@@ -11,7 +11,7 @@ MAX_SCAN_SYMBOLS = 5
 
 def _quota_error(detail: str) -> bool:
     lowered = detail.lower()
-    return ("daily_quota_exceeded" in lowered or "daily request quota exhausted" in lowered or "daily request or instrument limit reached" in lowered or "quota exceeded" in lowered or "quota exhausted" in lowered or "charts a day" in lowered or "today you opened" in lowered)
+    return ("daily_quota_exceeded" in lowered or "daily request quota exhausted" in lowered or "daily request or instrument limit reached" in lowered or "primary key quota exhausted" in lowered or "charts a day" in lowered or "today you opened" in lowered)
 
 
 def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
