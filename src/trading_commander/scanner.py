@@ -29,8 +29,6 @@ def _classify_provider_error(detail: str) -> tuple[str, str, bool]:
         return "AUTH ERROR", "AUTHENTICATION_FAILED", False
     if ("http 403" in lowered or "plan does not include" in lowered or "not included in your plan" in lowered or "unavailable on this plan" in lowered or "plan_required" in lowered):
         return "PLAN RESTRICTION", "PLAN_RESTRICTED", False
-    if "candle continuity failure" in lowered:
-        return "DATA RECOVERY", "CANDLE_CONTINUITY_RECOVERY", True
     if any(token in lowered for token in ("timeout", "connection", "urlopen error", "http 5")):
         return "PROVIDER UNAVAILABLE", "PROVIDER_UNAVAILABLE", True
     if any(token in lowered for token in (
@@ -63,7 +61,7 @@ def scan_otc_symbols(
     payout_by_symbol: dict | None = None,
     primary_quota_exhausted: bool = False,
 ) -> dict:
-    """Scan at most five OTC symbols; secondary key is attempted once after primary HTTP 429."""
+    """Scan at most five OTC symbols; fail over only after explicit daily quota exhaustion."""
     if not api_key or not api_key.strip():
         raise ValueError("OTCFeed API key is missing.")
     unique_symbols = list(dict.fromkeys(str(x).strip() for x in symbols if str(x).strip()))
