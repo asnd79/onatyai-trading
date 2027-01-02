@@ -413,5 +413,5 @@ def test_wilder_rsi_uses_rma_smoothing_after_initial_period():
 
 
 def test_wilder_rsi_rejects_insufficient_history():
-    with pytest.raises(ValueError, match="period + 1"):
+    with pytest.raises(ValueError, match=r"period \+ 1"):
         feed._wilder_rsi([1.0] * 14)
