@@ -409,7 +409,7 @@ def test_wilder_rsi_returns_neutral_for_flat_closes():
 def test_wilder_rsi_uses_rma_smoothing_after_initial_period():
     closes = [100.0 + i for i in range(15)] + [113.0, 112.0, 111.0, 110.0, 109.0, 108.0]
     value = feed._wilder_rsi(closes)
-    assert value == pytest.approx(58.2804, abs=0.01)
+    assert value == pytest.approx(64.1050, abs=0.01)
 
 
 def test_wilder_rsi_rejects_insufficient_history():
